@@ -12,6 +12,7 @@ require('ts-node').register({
 
 const {
   resolveAlarmState,
+  resolveHomeKitSecurityState,
   resolveS200EventAction,
   updateS200Cursor
 } = require('../src/utils/alarmState.ts');
@@ -252,12 +253,9 @@ test('H100 stopAlarm command does not invoke play_alarm', () => {
 });
 
 
-test('HomeKit security state stays armed when H100 alarm is clear or unknown', () => {
-  const homekitState = (alarmActive) => alarmActive
-    ? 'ALARM_TRIGGERED'
-    : 'AWAY_ARM';
-
-  assert.equal(homekitState(false), 'AWAY_ARM');
-  assert.equal(homekitState(undefined), 'AWAY_ARM');
-  assert.equal(homekitState(true), 'ALARM_TRIGGERED');
+test('HomeKit security stays armed unless H100 reports an active alarm', () => {
+  const states = { awayArm: 3, alarmTriggered: 4 };
+  assert.equal(resolveHomeKitSecurityState(false, states), states.awayArm);
+  assert.equal(resolveHomeKitSecurityState(undefined, states), states.awayArm);
+  assert.equal(resolveHomeKitSecurityState(true, states), states.alarmTriggered);
 });
