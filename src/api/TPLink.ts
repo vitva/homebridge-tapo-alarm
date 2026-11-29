@@ -137,9 +137,11 @@ export default class TPLink {
 
   public async getChildInfo(childId: string): Promise<ChildInfo> {
     return this.lock.acquire('get-child-info-cache', async () => {
+      // Motion sensors poll once per second; keep this cache aligned with that
+      // cadence so motion state does not remain stale for ten seconds.
       if (
         this.childInfoCache[childId.toString()] &&
-        Date.now() - this.childInfoCache[childId.toString()].setAt < 10000
+        Date.now() - this.childInfoCache[childId.toString()].setAt < 1000
       ) {
         return this.childInfoCache[childId.toString()].data;
       }
