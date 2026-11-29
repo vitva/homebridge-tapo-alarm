@@ -119,6 +119,13 @@ test('real HAP server exposes SecuritySystem and accepts HomeKit stop-siren writ
     // Keep this disposable loopback test server open to unauthenticated HAP
     // requests even on older/newer HAP-NodeJS implementations.
     hapAccessory._server.allowInsecureRequest = true;
+    assert.equal(hapAccessory._server.allowInsecureRequest, true);
+    assert.equal(
+      hapAccessory.getService(Service.SecuritySystem)
+        .getCharacteristic(Characteristic.SecuritySystemTargetState)
+        .props.adminOnlyAccess,
+      undefined
+    );
 
     const port = await listening;
     clearTimeout(timeout);
@@ -169,7 +176,7 @@ test('real HAP server exposes SecuritySystem and accepts HomeKit stop-siren writ
     });
     assert.ok(
       stopWrite.status === 204 || stopWrite.status === 207,
-      `unexpected HAP write status: ${stopWrite.status}; response: ${JSON.stringify(stopWrite.data)}`
+      `unexpected HAP write status: ${stopWrite.status}; response: ${JSON.stringify(stopWrite.data)}; commands: ${JSON.stringify(commands)}; insecure: ${hapAccessory._server.allowInsecureRequest}`
     );
     assert.deepEqual(commands, ['stopAlarm']);
     assert.equal(hapAccessory.context.alarmAcknowledged, true);
