@@ -38,6 +38,7 @@ export default class HubAccessory extends TapoAccessory {
   private readonly targetChar: CharInstance;
   private alarmPollTimer?: NodeJS.Timeout;
   private alarmPollInFlight = false;
+  private sirenStopInFlight = false;
   public lastAlarmState?: boolean;
 
   public get UUID() {
@@ -90,13 +91,13 @@ export default class HubAccessory extends TapoAccessory {
     this.targetChar = service
       .getCharacteristic(this.Characteristic.SecuritySystemTargetState)
       .setProps({
-        // Keep the required HomeKit target characteristic, but expose only
-        // DISARM so HomeKit cannot arm the Tapo system.
+        // Expose only DISARM in HomeKit. The plugin does not implement
+        // arming/disarming of the Tapo hub; this write only stops its siren.
         validValues: [this.Characteristic.SecuritySystemTargetState.DISARM],
       })
       .onGet(TargetState.get.bind(this))
-      .onSet(() => {
-        // A DISARM write is harmless and intentionally does not control Tapo.
+      .onSet(async () => {
+        await this.stopH100Siren();
         this.targetChar.updateValue(
           this.Characteristic.SecuritySystemTargetState.DISARM
         );
@@ -108,6 +109,32 @@ export default class HubAccessory extends TapoAccessory {
 
     this.startAlarmStatePolling();
     this.platform.api.on('shutdown', () => this.cleanup());
+  }
+
+  private async stopH100Siren() {
+    if (this.sirenStopInFlight) {
+      return;
+    }
+
+    this.sirenStopInFlight = true;
+    try {
+      // This is the H100 stop_alarm command, not an arm/disarm command.
+      // The hub's security mode remains managed by the Tapo app.
+      const result = await this.tpLink.sendCommand('stopAlarm');
+      if (!result) {
+        throw new Error('H100 did not confirm the stop_alarm command');
+      }
+
+      this.log.info('Siren stop command sent to Tapo H100 from HomeKit.');
+    } catch (error: any) {
+      this.log.error(
+        'Failed to stop Tapo H100 siren from HomeKit:',
+        error?.message ?? error
+      );
+      throw error;
+    } finally {
+      this.sirenStopInFlight = false;
+    }
   }
 
   private startAlarmStatePolling() {
