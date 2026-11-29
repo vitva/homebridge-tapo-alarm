@@ -126,16 +126,39 @@ test('virtual H100: overlapping alarm polls share one in-flight request', async 
   });
 
   try {
-    const first = hub.pollAlarmState();
-    const second = hub.pollAlarmState();
-    assert.strictEqual(first, second);
+    const callers = Array.from({ length: 100 }, () => hub.pollAlarmState());
+    assert.ok(callers.every((promise) => promise === callers[0]));
     assert.equal(reads, 1);
 
     release({ in_alarm: true, in_alarm_source: 'virtual-camera' });
-    await Promise.all([first, second]);
+    await Promise.all(callers);
 
     assert.equal(reads, 1);
     assert.equal(current.value, Characteristic.SecuritySystemCurrentState.ALARM_TRIGGERED);
+  } finally {
+    hub.cleanup();
+  }
+});
+
+
+test('virtual H100: 200 consecutive alarm edges preserve every state transition', async () => {
+  let reads = 0;
+  const { hub, current, Characteristic } = createHub({
+    getInfo: async () => ({ in_alarm: reads++ % 2 === 0 })
+  });
+
+  try {
+    await hub.pollAlarmState();
+    for (let edge = 0; edge < 200; edge += 1) {
+      if (edge > 0) {
+        await hub.pollAlarmState();
+      }
+      const expected = edge % 2 === 0
+        ? Characteristic.SecuritySystemCurrentState.AWAY_ARM
+        : Characteristic.SecuritySystemCurrentState.ALARM_TRIGGERED;
+      assert.equal(current.value, expected);
+    }
+    assert.equal(reads, 200);
   } finally {
     hub.cleanup();
   }
