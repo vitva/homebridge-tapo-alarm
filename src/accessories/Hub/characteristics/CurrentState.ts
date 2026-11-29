@@ -20,7 +20,7 @@ const characteristic: {
     // Missing telemetry must not turn a previously detected alarm into clear.
     return this.lastAlarmState === true
       ? this.Characteristic.SecuritySystemCurrentState.ALARM_TRIGGERED
-      : this.Characteristic.SecuritySystemCurrentState.DISARMED;
+      : this.Characteristic.SecuritySystemCurrentState.AWAY_ARM;
   }
 };
 
