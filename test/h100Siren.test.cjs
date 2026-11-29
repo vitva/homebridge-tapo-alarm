@@ -123,3 +123,28 @@ test('TPLink converts a stop_alarm transport exception to a failed result', asyn
 
   assert.equal(await link.sendCommand('stopAlarm'), null);
 });
+
+
+test('TPLink serializes commands from different H100 child devices', async () => {
+  const log = createLogger();
+  const link = new TPLink({ ip: '192.0.2.10' }, 'test@example.invalid', 'unused', log);
+  let activeRequests = 0;
+  let maxActiveRequests = 0;
+  link.api = {
+    needsNewHandshake: () => false,
+    sendSecureRequest: async () => {
+      activeRequests += 1;
+      maxActiveRequests = Math.max(maxActiveRequests, activeRequests);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      activeRequests -= 1;
+      return { body: { error_code: 0, result: true } };
+    }
+  };
+
+  await Promise.all([
+    link.sendHubCommand('getTriggerLogs', 'child-1', 'child-1'),
+    link.sendHubCommand('getTriggerLogs', 'child-2', 'child-2')
+  ]);
+
+  assert.equal(maxActiveRequests, 1);
+});
