@@ -51,7 +51,7 @@ function makeService() {
   };
 }
 
-function createHub({ sendCommand, getInfo }) {
+function createHub({ sendCommand, getInfo, alarmAcknowledged = false }) {
   const informationService = makeService();
   const securityService = makeService();
   const Service = {
@@ -73,7 +73,7 @@ function createHub({ sendCommand, getInfo }) {
   const tpLink = { sendCommand, getInfo };
   const accessory = {
     UUID: 'test-h100-uuid',
-    context: { tpLink },
+    context: { tpLink, alarmAcknowledged },
     getService(type) {
       if (type === Service.AccessoryInformation) {
         return informationService;
@@ -88,7 +88,10 @@ function createHub({ sendCommand, getInfo }) {
   const platform = {
     Service,
     Characteristic,
-    api: { on: () => undefined }
+    api: {
+      on: () => undefined,
+      updatePlatformAccessories: () => undefined
+    }
   };
   const log = {
     info: () => undefined,
@@ -105,25 +108,27 @@ function createHub({ sendCommand, getInfo }) {
 
   return {
     hub,
+    accessory,
     current: securityService.getCharacteristic(Characteristic.SecuritySystemCurrentState),
     target: securityService.getCharacteristic(Characteristic.SecuritySystemTargetState),
     Characteristic
   };
 }
 
-test('HomeKit DISARM stops the H100 siren and refreshes the alarm state', async () => {
+test('HomeKit DISARM stops the H100 siren and acknowledges a still-active alarm', async () => {
   const commands = [];
   let infoReads = 0;
-  const { hub, current, target, Characteristic } = createHub({
+  const { hub, accessory, current, target, Characteristic } = createHub({
     sendCommand: async (command) => {
       commands.push(command);
       return true;
     },
     getInfo: async () => {
       infoReads += 1;
-      return infoReads === 1
-        ? { in_alarm: true, in_alarm_source: 'camera' }
-        : { in_alarm: false };
+      if (infoReads <= 2) {
+        return { in_alarm: true, in_alarm_source: 'camera' };
+      }
+      return infoReads === 3 ? { in_alarm: false } : { in_alarm: true };
     }
   });
 
@@ -135,8 +140,18 @@ test('HomeKit DISARM stops the H100 siren and refreshes the alarm state', async 
 
     assert.deepEqual(commands, ['stopAlarm']);
     assert.equal(infoReads, 2);
+    assert.equal(accessory.context.alarmAcknowledged, true);
     assert.equal(current.value, Characteristic.SecuritySystemCurrentState.AWAY_ARM);
     assert.equal(target.value, Characteristic.SecuritySystemTargetState.DISARM);
+
+    // A confirmed clear telemetry releases the acknowledgement.
+    assert.equal(await current.getHandler(), Characteristic.SecuritySystemCurrentState.AWAY_ARM);
+    assert.equal(accessory.context.alarmAcknowledged, false);
+
+    // A subsequent alarm is shown again.
+    assert.equal(await current.getHandler(), Characteristic.SecuritySystemCurrentState.ALARM_TRIGGERED);
+    assert.equal(current.value, Characteristic.SecuritySystemCurrentState.ALARM_TRIGGERED);
+    assert.equal(infoReads, 4);
   } finally {
     hub.cleanup();
   }
@@ -146,7 +161,7 @@ test('HomeKit keeps the alarm state on stop failure and permits a retry', async 
   const commands = [];
   let infoReads = 0;
   let stopAttempts = 0;
-  const { hub, current, target, Characteristic } = createHub({
+  const { hub, accessory, current, target, Characteristic } = createHub({
     sendCommand: async (command) => {
       commands.push(command);
       stopAttempts += 1;
@@ -169,12 +184,36 @@ test('HomeKit keeps the alarm state on stop failure and permits a retry', async 
       /did not confirm/
     );
     assert.equal(current.value, Characteristic.SecuritySystemCurrentState.ALARM_TRIGGERED);
+    assert.equal(accessory.context.alarmAcknowledged, false);
     assert.equal(infoReads, 1);
 
     await target.setHandler(Characteristic.SecuritySystemTargetState.DISARM);
 
     assert.deepEqual(commands, ['stopAlarm', 'stopAlarm']);
     assert.equal(current.value, Characteristic.SecuritySystemCurrentState.AWAY_ARM);
+    assert.equal(accessory.context.alarmAcknowledged, false);
+  } finally {
+    hub.cleanup();
+  }
+});
+
+test('Persisted stop acknowledgement suppresses stale H100 alarm telemetry after restart', async () => {
+  let infoReads = 0;
+  const { hub, accessory, current, Characteristic } = createHub({
+    alarmAcknowledged: true,
+    sendCommand: async () => true,
+    getInfo: async () => {
+      infoReads += 1;
+      return { in_alarm: true, in_alarm_source: 'camera' };
+    }
+  });
+
+  try {
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(infoReads, 1);
+    assert.equal(accessory.context.alarmAcknowledged, true);
+    assert.equal(current.value, Characteristic.SecuritySystemCurrentState.AWAY_ARM);
+    assert.equal(await current.getHandler(), Characteristic.SecuritySystemCurrentState.AWAY_ARM);
   } finally {
     hub.cleanup();
   }
