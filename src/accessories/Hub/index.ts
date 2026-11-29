@@ -9,7 +9,10 @@ import TapoAccessory from '../../@types/TapoAccessory';
 import Context from '../../@types/Context';
 import TPLink from '../../api/TPLink';
 import Platform from '../../platform';
-import { resolveAlarmState } from '../../utils/alarmState';
+import {
+  resolveAlarmState,
+  resolveHomeKitSecurityState
+} from '../../utils/alarmState';
 
 import CurrentState from './characteristics/CurrentState';
 import TargetState from './characteristics/TargetState';
@@ -171,9 +174,10 @@ export default class HubAccessory extends TapoAccessory {
       if (this.lastAlarmState !== alarmActive) {
         this.lastAlarmState = alarmActive;
         this.currentChar.updateValue(
-          alarmActive
-            ? this.Characteristic.SecuritySystemCurrentState.ALARM_TRIGGERED
-            : this.Characteristic.SecuritySystemCurrentState.AWAY_ARM
+          resolveHomeKitSecurityState(alarmActive, {
+            awayArm: this.Characteristic.SecuritySystemCurrentState.AWAY_ARM,
+            alarmTriggered: this.Characteristic.SecuritySystemCurrentState.ALARM_TRIGGERED
+          })
         );
         this.log.info(
           'H100 alarm state:',
