@@ -130,7 +130,7 @@ test('real HAP server exposes SecuritySystem and accepts HomeKit stop-siren writ
     const securityService = accessoryData.services.find(
       (service) => service.type === uuid.toShortForm(Service.SecuritySystem.UUID)
     );
-    assert.ok(securityService, 'SecuritySystem service is exposed over HAP');
+    assert.ok(securityService, `SecuritySystem service is exposed over HAP (expected ${uuid.toShortForm(Service.SecuritySystem.UUID)}; received ${accessoryData.services.map((service) => service.type).join(', ')})`);
 
     const currentCharacteristic = securityService.characteristics.find(
       (item) => item.type === uuid.toShortForm(Characteristic.SecuritySystemCurrentState.UUID)
