@@ -24,6 +24,9 @@ export type AccessoryThisType = ThisType<{
   readonly log: Logger;
   readonly mac: string;
   lastAlarmState?: boolean;
+  alarmAcknowledged: boolean;
+  setAlarmAcknowledged(value: boolean): void;
+  updateHomeKitSecurityState(alarmActive: boolean | undefined): number;
 }>;
 
 export interface HubContext {
@@ -44,6 +47,7 @@ export default class HubAccessory extends TapoAccessory {
   private alarmPollPromise?: Promise<void>;
   private readonly stopH100Siren: () => Promise<void>;
   public lastAlarmState?: boolean;
+  public alarmAcknowledged = false;
 
   public get UUID() {
     return this.accessory.UUID.toString();
@@ -75,6 +79,7 @@ export default class HubAccessory extends TapoAccessory {
   ) {
     super(platform, accessory, log, deviceInfo);
 
+    this.alarmAcknowledged = accessory.context.alarmAcknowledged === true;
     this.stopH100Siren = createH100SirenStopHandler(
       () => this.tpLink.sendCommand('stopAlarm'),
       this.log
@@ -107,8 +112,11 @@ export default class HubAccessory extends TapoAccessory {
       .onGet(TargetState.get.bind(this))
       .onSet(async () => {
         await this.stopH100Siren();
-        // Refresh immediately after the stop command instead of waiting for
-        // the next timer tick. Only fresh H100 telemetry may clear the alarm.
+        // A successful stop command acknowledges this alarm in HomeKit. Keep
+        // that acknowledgement until H100 reports a clear state, so a stale
+        // in_alarm=true response cannot immediately re-trigger the UI.
+        this.setAlarmAcknowledged(true);
+        this.updateHomeKitSecurityState(false);
         await this.pollAlarmState();
         this.targetChar.updateValue(
           this.Characteristic.SecuritySystemTargetState.DISARM
@@ -120,13 +128,49 @@ export default class HubAccessory extends TapoAccessory {
     );
 
     // The HomeKit alarm is presented as armed at all times unless H100
-    // reports an active alarm. Camera privacy modes do not change this state.
+    // reports an active, unacknowledged alarm. Camera privacy modes do not
+    // change this state.
     this.currentChar.updateValue(
       this.Characteristic.SecuritySystemCurrentState.AWAY_ARM
     );
 
     this.startAlarmStatePolling();
     this.platform.api.on('shutdown', () => this.cleanup());
+  }
+
+  /**
+   * Persist the stop acknowledgement across Homebridge restarts. It is cleared
+   * only after H100 explicitly reports in_alarm=false.
+   */
+  public setAlarmAcknowledged(value: boolean) {
+    if (this.alarmAcknowledged === value) {
+      return;
+    }
+
+    this.alarmAcknowledged = value;
+    this.accessory.context = {
+      ...this.accessory.context,
+      alarmAcknowledged: value
+    };
+
+    try {
+      this.platform.api.updatePlatformAccessories([this.accessory]);
+    } catch (error: any) {
+      this.log.warn(
+        'Unable to persist H100 alarm acknowledgement:',
+        error?.message ?? error
+      );
+    }
+  }
+
+  public updateHomeKitSecurityState(alarmActive: boolean | undefined): number {
+    const visibleAlarm = alarmActive === true && !this.alarmAcknowledged;
+    const state = resolveHomeKitSecurityState(visibleAlarm, {
+      awayArm: this.Characteristic.SecuritySystemCurrentState.AWAY_ARM,
+      alarmTriggered: this.Characteristic.SecuritySystemCurrentState.ALARM_TRIGGERED
+    });
+    this.currentChar.updateValue(state);
+    return state;
   }
 
   private startAlarmStatePolling() {
@@ -176,14 +220,13 @@ export default class HubAccessory extends TapoAccessory {
         return;
       }
 
+      if (alarmActive === false) {
+        this.setAlarmAcknowledged(false);
+      }
+
       if (this.lastAlarmState !== alarmActive) {
         this.lastAlarmState = alarmActive;
-        this.currentChar.updateValue(
-          resolveHomeKitSecurityState(alarmActive, {
-            awayArm: this.Characteristic.SecuritySystemCurrentState.AWAY_ARM,
-            alarmTriggered: this.Characteristic.SecuritySystemCurrentState.ALARM_TRIGGERED
-          })
-        );
+        this.updateHomeKitSecurityState(alarmActive);
         this.log.info(
           'H100 alarm state:',
           alarmActive ? 'TRIGGERED' : 'cleared',
