@@ -116,6 +116,8 @@ test('real HAP server exposes SecuritySystem and accepts HomeKit stop-siren writ
       bind: '127.0.0.1',
       addIdentifyingMaterial: false
     }, true);
+    const port = await listening;
+    clearTimeout(timeout);
     // Keep this disposable loopback test server open to unauthenticated HAP
     // requests even on older/newer HAP-NodeJS implementations.
     hapAccessory._server.allowInsecureRequest = true;
@@ -126,9 +128,6 @@ test('real HAP server exposes SecuritySystem and accepts HomeKit stop-siren writ
         .props.adminOnlyAccess,
       undefined
     );
-
-    const port = await listening;
-    clearTimeout(timeout);
 
     const database = await request(port, '/accessories');
     assert.equal(database.status, 200);
