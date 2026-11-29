@@ -6,7 +6,8 @@ import { NetworkDevice } from '../@types/network-device';
 class NetworkDeviceLocator {
   constructor(
     private readonly log: Logger,
-    private readonly uuidFactory: (address: string) => string
+    private readonly uuidFactory: (address: string) => string,
+    private readonly discoverDevices: typeof find = find
   ) {}
 
   public async find(address: NetworkAddressConfig): Promise<NetworkDevice | null> {
@@ -30,9 +31,12 @@ class NetworkDeviceLocator {
   private async findByIp(ipAddress: string): Promise<NetworkDevice | null> {
     try {
       this.log.info('Locating device by IP address:', ipAddress);
-      const devices = await find();
+      const devices = await this.discoverDevices();
       const device = devices.find(
-        (item) => item.ip === ipAddress && typeof item.mac === 'string' && item.mac.length > 0
+        (item) =>
+          item.ip === ipAddress &&
+          typeof item.mac === 'string' &&
+          item.mac.trim().length > 0
       );
 
       if (!device) {
@@ -54,14 +58,19 @@ class NetworkDeviceLocator {
 
   public async findByMac(macAddress: string): Promise<NetworkDevice | null> {
     try {
+      if (typeof macAddress !== 'string' || !macAddress.trim()) {
+        this.log.error('No valid MAC address provided');
+        return null;
+      }
+
       this.log.info('Locating device by MAC address:', macAddress);
-      const devices = await find();
+      const devices = await this.discoverDevices();
       const normalizedMac = macAddress.trim().toLowerCase();
       const device = devices.find(
         (item) =>
           typeof item.mac === 'string' &&
-          item.mac.length > 0 &&
-          item.mac.toLowerCase() === normalizedMac
+          item.mac.trim().length > 0 &&
+          item.mac.trim().toLowerCase() === normalizedMac
       );
 
       if (!device) {
