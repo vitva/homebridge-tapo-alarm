@@ -5,7 +5,10 @@ import {
 } from 'homebridge';
 
 import { AccessoryThisType } from '..';
-import { resolveAlarmState } from '../../../utils/alarmState';
+import {
+  resolveAlarmState,
+  resolveHomeKitSecurityState
+} from '../../../utils/alarmState';
 
 const characteristic: {
   get: CharacteristicGetHandler;
@@ -18,9 +21,10 @@ const characteristic: {
     );
 
     // Missing telemetry must not turn a previously detected alarm into clear.
-    return this.lastAlarmState === true
-      ? this.Characteristic.SecuritySystemCurrentState.ALARM_TRIGGERED
-      : this.Characteristic.SecuritySystemCurrentState.AWAY_ARM;
+    return resolveHomeKitSecurityState(this.lastAlarmState, {
+      awayArm: this.Characteristic.SecuritySystemCurrentState.AWAY_ARM,
+      alarmTriggered: this.Characteristic.SecuritySystemCurrentState.ALARM_TRIGGERED
+    });
   }
 };
 
