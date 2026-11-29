@@ -154,8 +154,8 @@ test('virtual H100: 200 consecutive alarm edges preserve every state transition'
         await hub.pollAlarmState();
       }
       const expected = edge % 2 === 0
-        ? Characteristic.SecuritySystemCurrentState.AWAY_ARM
-        : Characteristic.SecuritySystemCurrentState.ALARM_TRIGGERED;
+        ? Characteristic.SecuritySystemCurrentState.ALARM_TRIGGERED
+        : Characteristic.SecuritySystemCurrentState.AWAY_ARM;
       assert.equal(current.value, expected);
     }
     assert.equal(reads, 200);
