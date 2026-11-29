@@ -122,7 +122,8 @@ export default class LegacyAPI extends API {
           },
           httpAgent: new http.Agent({
             keepAlive: false
-          })
+          }),
+          timeout: 15000
         }
       );
   
