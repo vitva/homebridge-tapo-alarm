@@ -186,8 +186,11 @@ export default class TPLink {
     childId: string,
     ...args: Parameters<Commands[T]>
   ): Promise<CommandReturnType<T>> {
+    // H100 is one physical endpoint and TPLink keeps shared session/retry
+    // state. Serialize child requests with all other commands to avoid
+    // concurrent secure requests racing the session state or rate limits.
     return this.lock.acquire(
-      `send-hub-command-${childId}`,
+      'send-command',
       (): Promise<CommandReturnType<T>> => {
         return this.sendCommandWithNoLock(command, args, false);
       }
