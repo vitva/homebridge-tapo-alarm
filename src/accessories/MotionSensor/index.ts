@@ -5,7 +5,6 @@ import HubAccessory, { HubContext } from '../Hub';
 import TapoAccessory from '../../@types/TapoAccessory';
 import Context from '../../@types/Context';
 import Platform from '../../platform';
-import delay from '../../utils/delay';
 
 import StatusLowBattery from './characteristics/StatusLowBattery';
 import StatusActive from './characteristics/StatusActive';
@@ -22,7 +21,8 @@ type State = {
 
 export default class MotionSensorAccessory extends TapoAccessory {
   private interval?: NodeJS.Timeout;
-  private lastEventUpdate = 0;
+  private checking = false;
+  private stopped = false;
 
   public get UUID() {
     return this.accessory.UUID.toString();
@@ -62,8 +62,8 @@ export default class MotionSensorAccessory extends TapoAccessory {
     const motionDetected = service.getCharacteristic(
       this.platform.Characteristic.MotionDetected
     );
-    const isActive = service.getCharacteristic(
-      this.platform.Characteristic.StatusActive)
+    const isActive = service
+      .getCharacteristic(this.platform.Characteristic.StatusActive)
       .onGet(StatusActive.get.bind(this));
 
     service
@@ -71,41 +71,72 @@ export default class MotionSensorAccessory extends TapoAccessory {
       .onGet(StatusLowBattery.get.bind(this));
 
     const checkStatus = async (initStatus?: State) => {
-      if (initStatus) {
-        motionDetected.updateValue(initStatus.detected);
-        isActive.updateValue(initStatus.active);
+      if (this.stopped || this.checking) {
+        return;
       }
 
+      this.checking = true;
       try {
+        if (initStatus) {
+          motionDetected.updateValue(initStatus.detected);
+          isActive.updateValue(initStatus.active);
+        }
+
         const response = await this.getInfo();
-        if (!response) {
-          this.log.warn('Failed to check for updates, delaying 500ms');
-          await delay(500);
+        if (this.stopped) {
+          return;
+        }
+
+        if (!response || typeof response.detected !== 'boolean') {
+          this.log.warn('Tapo motion sensor state is unavailable.');
+          return;
         }
 
         motionDetected.updateValue(response.detected);
       } catch (error) {
-        this.log.error('Failed to check for updates', error);
-        await delay(500);
+        this.log.warn('Failed to check Tapo motion sensor updates:', error);
+      } finally {
+        this.checking = false;
       }
     };
 
-    this.setup(checkStatus.bind(this));
+    this.platform.api.on('shutdown', () => this.cleanup());
+    void this.setup(checkStatus);
   }
 
-  cleanup() {
-    clearInterval(this.interval!);
+  private async setup(callback: (state?: State) => Promise<void>) {
+    try {
+      const init = await this.getInfo();
+      if (this.stopped) {
+        return;
+      }
+
+      if (init && typeof init.detected === 'boolean') {
+        await callback({
+          detected: init.detected,
+          active: init.status === 'online'
+        });
+      } else {
+        this.log.warn('Unable to initialize Tapo motion sensor state.');
+      }
+    } catch (error) {
+      this.log.warn('Unable to initialize Tapo motion sensor:', error);
+    }
+
+    if (!this.stopped) {
+      // One-second polling is sufficient for motion updates and avoids a
+      // five-millisecond timer repeatedly reading the same cached response.
+      this.interval = setInterval(() => {
+        void callback();
+      }, 1000);
+    }
   }
 
-  private async setup(callback: (x?: State) => Promise<void>) {
-    const init = await this.getInfo();
-
-    await callback({
-      detected: init.detected,
-      active: init.status === 'online'
-    });
-    this.interval = setInterval(() => {
-      callback();
-    }, 5);
+  public cleanup() {
+    this.stopped = true;
+    if (this.interval) {
+      clearInterval(this.interval);
+      this.interval = undefined;
+    }
   }
 }
