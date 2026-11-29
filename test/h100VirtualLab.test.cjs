@@ -164,6 +164,68 @@ test('virtual H100: 200 consecutive alarm edges preserve every state transition'
   }
 });
 
+
+test('virtual H100: 10000 polls recover through repeated transport failures', async () => {
+  let reads = 0;
+  const { hub, current, Characteristic } = createHub({
+    getInfo: async () => {
+      reads += 1;
+      if (reads % 101 === 0) {
+        throw new Error('simulated intermittent transport failure');
+      }
+      return { in_alarm: reads % 2 === 0 };
+    }
+  });
+
+  try {
+    await hub.pollAlarmState();
+    let expectedAlarm = false;
+    assert.equal(reads, 1);
+
+    for (let poll = 0; poll < 10000; poll += 1) {
+      const nextRead = reads + 1;
+      await hub.pollAlarmState();
+
+      if (nextRead % 101 !== 0) {
+        expectedAlarm = nextRead % 2 === 0;
+      }
+
+      assert.equal(
+        hub.lastAlarmState,
+        expectedAlarm,
+        `last known alarm state after poll ${poll + 1}`
+      );
+      assert.equal(
+        current.value,
+        expectedAlarm
+          ? Characteristic.SecuritySystemCurrentState.ALARM_TRIGGERED
+          : Characteristic.SecuritySystemCurrentState.AWAY_ARM
+      );
+    }
+
+    assert.equal(reads, 10001);
+  } finally {
+    hub.cleanup();
+  }
+});
+
+test('virtual H100: cleanup stops the one-second polling timer', async () => {
+  let reads = 0;
+  const { hub } = createHub({
+    getInfo: async () => {
+      reads += 1;
+      return { in_alarm: false };
+    }
+  });
+
+  await hub.pollAlarmState();
+  const readsAtCleanup = reads;
+  hub.cleanup();
+
+  await new Promise((resolve) => setTimeout(resolve, 1100));
+  assert.equal(reads, readsAtCleanup);
+});
+
 test('virtual H100: polling recovers after offline and malformed responses', async () => {
   let reads = 0;
   const { hub, current, Characteristic } = createHub({
