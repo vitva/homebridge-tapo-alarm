@@ -10,8 +10,8 @@ const characteristic: {
   get: CharacteristicGetHandler;
 } & AccessoryThisType = {
   get: async function (): Promise<Nullable<CharacteristicValue>> {
-    // The H100's armed/disarmed mode is managed by the Tapo app.
-    // in_alarm is an alarm-event flag, not the armed state.
+    // DISARM is exposed as the HomeKit action that stops the H100 siren.
+    // The current state remains AWAY_ARM after the siren is stopped.
     return this.Characteristic.SecuritySystemTargetState.DISARM;
   }
 };
