@@ -5,7 +5,6 @@ import HubAccessory, { HubContext } from '../Hub';
 import TapoAccessory from '../../@types/TapoAccessory';
 import Context from '../../@types/Context';
 import Platform from '../../platform';
-import delay from '../../utils/delay';
 
 import StatusLowBattery from './characteristics/StatusLowBattery';
 
@@ -23,6 +22,8 @@ export type AccessoryThisType = ThisType<{
 export default class ContactAccessory extends TapoAccessory {
   private interval?: NodeJS.Timeout;
   private lastEventUpdate = 0;
+  private checking = false;
+  private stopped = false;
 
   public get UUID() {
     return this.accessory.UUID.toString();
@@ -67,46 +68,72 @@ export default class ContactAccessory extends TapoAccessory {
       .getCharacteristic(this.platform.Characteristic.StatusLowBattery)
       .onGet(StatusLowBattery.get.bind(this));
 
-    const checkStatus = async (initStatus?: Status) => {
-      try {
-        if (initStatus) {
-          characteristic.updateValue(this.statusToValue(initStatus));
-        }
+    this.platform.api.on('shutdown', () => this.cleanup());
+    void this.setup(characteristic);
+  }
 
-        const response = await this.hub.getChildLogs(this.deviceInfo.device_id);
-        if (!response) {
-          this.log.warn('Failed to check for updates, delaying 500ms');
-          await delay(500);
-        }
-
-        const lastEvent = response?.logs?.[0];
-        if (this.lastEventUpdate < lastEvent?.timestamp) {
-          this.lastEventUpdate = lastEvent?.timestamp ?? 0;
-          characteristic.updateValue(this.statusToValue(lastEvent?.event));
-        }
-      } catch (error) {
-        this.log.error('Failed to check for updates', error);
-        await delay(500);
+  private async setup(characteristic: any) {
+    try {
+      const init = await this.hub.getChildLogs(this.deviceInfo.device_id);
+      if (this.stopped) {
+        return;
       }
 
-      checkStatus();
-    };
+      const initEvent = init?.logs?.[0];
+      this.lastEventUpdate =
+        typeof initEvent?.timestamp === 'number' ? initEvent.timestamp : 0;
+      characteristic.updateValue(
+        this.statusToValue(initEvent?.event ?? Status.KeepOpen)
+      );
+    } catch (error) {
+      this.log.warn('Unable to initialize Tapo contact sensor state:', error);
+    }
 
-    this.setup((x) => checkStatus(x));
+    if (this.stopped) {
+      return;
+    }
+
+    // Poll at a bounded interval; never recursively hammer the H100 after a
+    // successful response.
+    this.interval = setInterval(() => {
+      void this.checkStatus(characteristic);
+    }, 1000);
   }
 
-  cleanup() {
-    clearInterval(this.interval!);
+  private async checkStatus(characteristic: any) {
+    if (this.stopped || this.checking) {
+      return;
+    }
+
+    this.checking = true;
+    try {
+      const response = await this.hub.getChildLogs(this.deviceInfo.device_id);
+      if (this.stopped) {
+        return;
+      }
+
+      const lastEvent = response?.logs?.[0];
+      const timestamp = lastEvent?.timestamp;
+      if (typeof timestamp === 'number' && timestamp > this.lastEventUpdate) {
+        this.lastEventUpdate = timestamp;
+        characteristic.updateValue(this.statusToValue(lastEvent.event));
+      }
+    } catch (error) {
+      this.log.warn('Failed to check Tapo contact sensor updates:', error);
+    } finally {
+      this.checking = false;
+    }
   }
 
-  private async setup(callback: (x: Status) => void) {
-    const init = await this.hub.getChildLogs(this.deviceInfo.device_id);
-    const initEvent = init?.logs?.[0];
-    this.lastEventUpdate = initEvent?.timestamp ?? 0;
-    callback(initEvent?.event ?? Status.KeepOpen);
+  public cleanup() {
+    this.stopped = true;
+    if (this.interval) {
+      clearInterval(this.interval);
+      this.interval = undefined;
+    }
   }
 
-  private statusToValue(status: Status) {
+  private statusToValue(status: Status | string) {
     switch (status) {
       case Status.Open:
       case Status.KeepOpen:

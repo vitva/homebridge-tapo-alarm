@@ -9,7 +9,11 @@ import TapoAccessory from '../../@types/TapoAccessory';
 import Context from '../../@types/Context';
 import TPLink from '../../api/TPLink';
 import Platform from '../../platform';
-import { resolveAlarmState } from '../../utils/alarmState';
+import {
+  resolveAlarmState,
+  resolveHomeKitSecurityState
+} from '../../utils/alarmState';
+import { createH100SirenStopHandler } from '../../utils/h100Siren';
 
 import CurrentState from './characteristics/CurrentState';
 import TargetState from './characteristics/TargetState';
@@ -20,6 +24,9 @@ export type AccessoryThisType = ThisType<{
   readonly log: Logger;
   readonly mac: string;
   lastAlarmState?: boolean;
+  alarmAcknowledged: boolean;
+  setAlarmAcknowledged(value: boolean): void;
+  updateHomeKitSecurityState(alarmActive: boolean | undefined): number;
 }>;
 
 export interface HubContext {
@@ -37,8 +44,10 @@ export default class HubAccessory extends TapoAccessory {
   private readonly currentChar: CharInstance;
   private readonly targetChar: CharInstance;
   private alarmPollTimer?: NodeJS.Timeout;
-  private alarmPollInFlight = false;
+  private alarmPollPromise?: Promise<void>;
+  private readonly stopH100Siren: () => Promise<void>;
   public lastAlarmState?: boolean;
+  public alarmAcknowledged = false;
 
   public get UUID() {
     return this.accessory.UUID.toString();
@@ -70,6 +79,12 @@ export default class HubAccessory extends TapoAccessory {
   ) {
     super(platform, accessory, log, deviceInfo);
 
+    this.alarmAcknowledged = accessory.context.alarmAcknowledged === true;
+    this.stopH100Siren = createH100SirenStopHandler(
+      () => this.tpLink.sendCommand('stopAlarm'),
+      this.log
+    );
+
     this.accessory
       .getService(this.platform.Service.AccessoryInformation)!
       .setCharacteristic(
@@ -90,13 +105,19 @@ export default class HubAccessory extends TapoAccessory {
     this.targetChar = service
       .getCharacteristic(this.Characteristic.SecuritySystemTargetState)
       .setProps({
-        // Keep the required HomeKit target characteristic, but expose only
-        // DISARM so HomeKit cannot arm the Tapo system.
+        // Expose only DISARM in HomeKit. The plugin does not implement
+        // arming/disarming of the Tapo hub; this write only stops its siren.
         validValues: [this.Characteristic.SecuritySystemTargetState.DISARM],
       })
       .onGet(TargetState.get.bind(this))
-      .onSet(() => {
-        // A DISARM write is harmless and intentionally does not control Tapo.
+      .onSet(async () => {
+        await this.stopH100Siren();
+        // A successful stop command acknowledges this alarm in HomeKit. Keep
+        // that acknowledgement until H100 reports a clear state, so a stale
+        // in_alarm=true response cannot immediately re-trigger the UI.
+        this.setAlarmAcknowledged(true);
+        this.updateHomeKitSecurityState(false);
+        await this.pollAlarmState();
         this.targetChar.updateValue(
           this.Characteristic.SecuritySystemTargetState.DISARM
         );
@@ -106,8 +127,50 @@ export default class HubAccessory extends TapoAccessory {
       this.Characteristic.SecuritySystemTargetState.DISARM
     );
 
+    // The HomeKit alarm is presented as armed at all times unless H100
+    // reports an active, unacknowledged alarm. Camera privacy modes do not
+    // change this state.
+    this.currentChar.updateValue(
+      this.Characteristic.SecuritySystemCurrentState.AWAY_ARM
+    );
+
     this.startAlarmStatePolling();
     this.platform.api.on('shutdown', () => this.cleanup());
+  }
+
+  /**
+   * Persist the stop acknowledgement across Homebridge restarts. It is cleared
+   * only after H100 explicitly reports in_alarm=false.
+   */
+  public setAlarmAcknowledged(value: boolean) {
+    if (this.alarmAcknowledged === value) {
+      return;
+    }
+
+    this.alarmAcknowledged = value;
+    this.accessory.context = {
+      ...this.accessory.context,
+      alarmAcknowledged: value
+    };
+
+    try {
+      this.platform.api.updatePlatformAccessories([this.accessory]);
+    } catch (error: any) {
+      this.log.warn(
+        'Unable to persist H100 alarm acknowledgement:',
+        error?.message ?? error
+      );
+    }
+  }
+
+  public updateHomeKitSecurityState(alarmActive: boolean | undefined): number {
+    const visibleAlarm = alarmActive === true && !this.alarmAcknowledged;
+    const state = resolveHomeKitSecurityState(visibleAlarm, {
+      awayArm: this.Characteristic.SecuritySystemCurrentState.AWAY_ARM,
+      alarmTriggered: this.Characteristic.SecuritySystemCurrentState.ALARM_TRIGGERED
+    });
+    this.currentChar.updateValue(state);
+    return state;
   }
 
   private startAlarmStatePolling() {
@@ -117,12 +180,34 @@ export default class HubAccessory extends TapoAccessory {
     }, 1000);
   }
 
-  private async pollAlarmState() {
-    if (this.alarmPollInFlight) {
-      return;
+  /**
+   * All callers share an in-flight poll. A HomeKit stop action can await the
+   * current poll or start a fresh one immediately after stop_alarm completes.
+   */
+  private pollAlarmState(): Promise<void> {
+    if (this.alarmPollPromise) {
+      return this.alarmPollPromise;
     }
 
-    this.alarmPollInFlight = true;
+    const poll = this.readAlarmState();
+    this.alarmPollPromise = poll;
+    void poll.then(
+      () => {
+        if (this.alarmPollPromise === poll) {
+          this.alarmPollPromise = undefined;
+        }
+      },
+      () => {
+        if (this.alarmPollPromise === poll) {
+          this.alarmPollPromise = undefined;
+        }
+      }
+    );
+
+    return poll;
+  }
+
+  private async readAlarmState(): Promise<void> {
     try {
       const deviceInfo = await this.tpLink.getInfo();
       // An omitted alarm flag is unknown, not a confirmed alarm-clear event.
@@ -135,13 +220,13 @@ export default class HubAccessory extends TapoAccessory {
         return;
       }
 
+      if (alarmActive === false) {
+        this.setAlarmAcknowledged(false);
+      }
+
       if (this.lastAlarmState !== alarmActive) {
         this.lastAlarmState = alarmActive;
-        this.currentChar.updateValue(
-          alarmActive
-            ? this.Characteristic.SecuritySystemCurrentState.ALARM_TRIGGERED
-            : this.Characteristic.SecuritySystemCurrentState.DISARMED
-        );
+        this.updateHomeKitSecurityState(alarmActive);
         this.log.info(
           'H100 alarm state:',
           alarmActive ? 'TRIGGERED' : 'cleared',
@@ -154,8 +239,6 @@ export default class HubAccessory extends TapoAccessory {
         'Unable to poll H100 alarm state:',
         error?.message ?? error
       );
-    } finally {
-      this.alarmPollInFlight = false;
     }
   }
 

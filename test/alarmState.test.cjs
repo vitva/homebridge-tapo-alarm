@@ -12,6 +12,7 @@ require('ts-node').register({
 
 const {
   resolveAlarmState,
+  resolveHomeKitSecurityState,
   resolveS200EventAction,
   updateS200Cursor
 } = require('../src/utils/alarmState.ts');
@@ -234,4 +235,27 @@ test('S200 event actions map clicks and both physical rotation directions', () =
     resolveS200EventAction({ id: 5, event: 'unsupported_event' }),
     undefined
   );
+});
+
+
+const commands = require('../src/api/commands.ts').default;
+
+test('H100 stopAlarm command sends only the stop_alarm method', () => {
+  assert.deepEqual(commands.stopAlarm(), {
+    __method__: 'stop_alarm'
+  });
+});
+
+test('H100 stopAlarm command does not invoke play_alarm', () => {
+  assert.notDeepEqual(commands.stopAlarm(), commands.startAlarm());
+  assert.equal(commands.stopAlarm().__method__, 'stop_alarm');
+  assert.equal(commands.startAlarm().__method__, 'play_alarm');
+});
+
+
+test('HomeKit security stays armed unless H100 reports an active alarm', () => {
+  const states = { awayArm: 3, alarmTriggered: 4 };
+  assert.equal(resolveHomeKitSecurityState(false, states), states.awayArm);
+  assert.equal(resolveHomeKitSecurityState(undefined, states), states.awayArm);
+  assert.equal(resolveHomeKitSecurityState(true, states), states.alarmTriggered);
 });

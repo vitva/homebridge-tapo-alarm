@@ -16,8 +16,8 @@ This project is derived from the archived [`homebridge-tp-link-tapo`](https://gi
 ## Project goals
 
 - Preserve Tapo H100 and physical S200 button support.
-- Report actual H100 alarm state to HomeKit while keeping Tapo arming and siren control in the Tapo app.
-- Keep the required HomeKit target-state characteristic limited to `DISARM`; HomeKit writes do not control the H100.
+- Report the H100 alarm state to HomeKit while leaving physical arming/disarming under Tapo app control.
+- Expose only `DISARM` as the HomeKit target action; writing it sends the H100 `stop_alarm` command to silence an active siren, without changing the hub's physical arming mode.
 - Improve alarm-state polling and reliability while preserving upstream functionality.
 
 ### H100 alarm-state semantics
@@ -25,7 +25,11 @@ This project is derived from the archived [`homebridge-tp-link-tapo`](https://gi
 - The plugin reports the hub's live `in_alarm` flag. It does not infer an alarm from arming mode or from ringtone playback alone.
 - `in_alarm` and `in_alarm_source` describe an alarm that is active now; the H100 does not expose a local history of past alarm events.
 - If the hub omits `in_alarm` in a response, the plugin keeps the last known state rather than treating missing telemetry as an alarm-clear event.
+- When `in_alarm` is true, HomeKit reports `ALARM_TRIGGERED`; when it is false or has never been reported, HomeKit presents the system as `AWAY_ARM`. Camera privacy modes do not change this presentation.
+- Selecting the HomeKit `DISARM` target sends only `stop_alarm`. It does not send `play_alarm` and does not change the H100's physical arming mode. After H100 accepts the stop command, HomeKit immediately returns to `AWAY_ARM`. The plugin persists this acknowledgement and suppresses stale `in_alarm=true` telemetry until H100 explicitly reports `in_alarm=false`; a later alarm transition can then trigger HomeKit again.
 - The current implementation samples `in_alarm` locally once per second; it does not use a push-event subscription. This is best-effort detection, so an alarm state that begins and clears between polls can be missed.
+- HomeKit stop requests are deduplicated while one is in flight. A failed or negative response is reported to Homebridge/HomeKit and can be retried; after success, the plugin immediately refreshes H100 telemetry.
+- H100 requests have a 15-second network timeout. Commands to the same hub, including child-device requests, share one request lock so secure-session state is not used by overlapping requests.
 - The `in_alarm` flag is not guaranteed to stay true for the full ringtone playback time when the alarm duration is `Once`; do not treat audio playback duration as the alarm-state duration.
 
 ### S200 button events
@@ -93,7 +97,7 @@ Run the automated alarm-state and S200 event tests with:
 npm test
 ```
 
-The test suite covers missing alarm telemetry, alarm-state transitions, S200 startup baselines, single/double clicks, S200D rotation direction, chronological delivery of multiple events, same-timestamp entries, repeated events, and invalid timestamps. GitHub Actions tests the plugin against Homebridge 1.11 and 2.5 on Node.js 22, 24, and 26, including both CommonJS and ESM entry points.
+The test suite covers missing alarm telemetry, HomeKit alarm-state transitions, the HomeKit DISARM-to-H100 stop path, positive/negative/failed stop responses, retry behavior, concurrent stop requests, serialized child-device commands, safe IP/MAC discovery, S200 startup baselines, single/double clicks, S200D rotation direction, chronological delivery of multiple events, same-timestamp entries, repeated events, and invalid timestamps. Contact and motion sensors use bounded one-second polling and stop their timers on Homebridge shutdown. GitHub Actions tests the plugin against Homebridge 1.11 and 2.5 on Node.js 22, 24, and 26, including both CommonJS and ESM entry points.
 
 ## Credits
 

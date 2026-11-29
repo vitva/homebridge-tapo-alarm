@@ -137,9 +137,11 @@ export default class TPLink {
 
   public async getChildInfo(childId: string): Promise<ChildInfo> {
     return this.lock.acquire('get-child-info-cache', async () => {
+      // Motion sensors poll once per second; keep this cache aligned with that
+      // cadence so motion state does not remain stale for ten seconds.
       if (
         this.childInfoCache[childId.toString()] &&
-        Date.now() - this.childInfoCache[childId.toString()].setAt < 10000
+        Date.now() - this.childInfoCache[childId.toString()].setAt < 1000
       ) {
         return this.childInfoCache[childId.toString()].data;
       }
@@ -184,8 +186,11 @@ export default class TPLink {
     childId: string,
     ...args: Parameters<Commands[T]>
   ): Promise<CommandReturnType<T>> {
+    // H100 is one physical endpoint and TPLink keeps shared session/retry
+    // state. Serialize child requests with all other commands to avoid
+    // concurrent secure requests racing the session state or rate limits.
     return this.lock.acquire(
-      `send-hub-command-${childId}`,
+      'send-command',
       (): Promise<CommandReturnType<T>> => {
         return this.sendCommandWithNoLock(command, args, false);
       }
