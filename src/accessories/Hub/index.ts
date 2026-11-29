@@ -13,6 +13,7 @@ import {
   resolveAlarmState,
   resolveHomeKitSecurityState
 } from '../../utils/alarmState';
+import { createH100SirenStopHandler } from '../../utils/h100Siren';
 
 import CurrentState from './characteristics/CurrentState';
 import TargetState from './characteristics/TargetState';
@@ -40,8 +41,8 @@ export default class HubAccessory extends TapoAccessory {
   private readonly currentChar: CharInstance;
   private readonly targetChar: CharInstance;
   private alarmPollTimer?: NodeJS.Timeout;
-  private alarmPollInFlight = false;
-  private sirenStopInFlight = false;
+  private alarmPollPromise?: Promise<void>;
+  private readonly stopH100Siren: () => Promise<void>;
   public lastAlarmState?: boolean;
 
   public get UUID() {
@@ -74,6 +75,11 @@ export default class HubAccessory extends TapoAccessory {
   ) {
     super(platform, accessory, log, deviceInfo);
 
+    this.stopH100Siren = createH100SirenStopHandler(
+      () => this.tpLink.sendCommand('stopAlarm'),
+      this.log
+    );
+
     this.accessory
       .getService(this.platform.Service.AccessoryInformation)!
       .setCharacteristic(
@@ -101,6 +107,9 @@ export default class HubAccessory extends TapoAccessory {
       .onGet(TargetState.get.bind(this))
       .onSet(async () => {
         await this.stopH100Siren();
+        // Refresh immediately after the stop command instead of waiting for
+        // the next timer tick. Only fresh H100 telemetry may clear the alarm.
+        await this.pollAlarmState();
         this.targetChar.updateValue(
           this.Characteristic.SecuritySystemTargetState.DISARM
         );
@@ -120,32 +129,6 @@ export default class HubAccessory extends TapoAccessory {
     this.platform.api.on('shutdown', () => this.cleanup());
   }
 
-  private async stopH100Siren() {
-    if (this.sirenStopInFlight) {
-      return;
-    }
-
-    this.sirenStopInFlight = true;
-    try {
-      // This is the H100 stop_alarm command, not an arm/disarm command.
-      // The hub's security mode remains managed by the Tapo app.
-      const result = await this.tpLink.sendCommand('stopAlarm');
-      if (!result) {
-        throw new Error('H100 did not confirm the stop_alarm command');
-      }
-
-      this.log.info('Siren stop command sent to Tapo H100 from HomeKit.');
-    } catch (error: any) {
-      this.log.error(
-        'Failed to stop Tapo H100 siren from HomeKit:',
-        error?.message ?? error
-      );
-      throw error;
-    } finally {
-      this.sirenStopInFlight = false;
-    }
-  }
-
   private startAlarmStatePolling() {
     void this.pollAlarmState();
     this.alarmPollTimer = setInterval(() => {
@@ -153,12 +136,34 @@ export default class HubAccessory extends TapoAccessory {
     }, 1000);
   }
 
-  private async pollAlarmState() {
-    if (this.alarmPollInFlight) {
-      return;
+  /**
+   * All callers share an in-flight poll. A HomeKit stop action can await the
+   * current poll or start a fresh one immediately after stop_alarm completes.
+   */
+  private pollAlarmState(): Promise<void> {
+    if (this.alarmPollPromise) {
+      return this.alarmPollPromise;
     }
 
-    this.alarmPollInFlight = true;
+    const poll = this.readAlarmState();
+    this.alarmPollPromise = poll;
+    void poll.then(
+      () => {
+        if (this.alarmPollPromise === poll) {
+          this.alarmPollPromise = undefined;
+        }
+      },
+      () => {
+        if (this.alarmPollPromise === poll) {
+          this.alarmPollPromise = undefined;
+        }
+      }
+    );
+
+    return poll;
+  }
+
+  private async readAlarmState(): Promise<void> {
     try {
       const deviceInfo = await this.tpLink.getInfo();
       // An omitted alarm flag is unknown, not a confirmed alarm-clear event.
@@ -191,8 +196,6 @@ export default class HubAccessory extends TapoAccessory {
         'Unable to poll H100 alarm state:',
         error?.message ?? error
       );
-    } finally {
-      this.alarmPollInFlight = false;
     }
   }
 
