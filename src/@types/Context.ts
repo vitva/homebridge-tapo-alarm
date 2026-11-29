@@ -7,6 +7,8 @@ interface Context {
   deviceId?: string;
   model?: string;
   deviceType?: string;
+  /** Persisted HomeKit acknowledgement of the current H100 siren alarm. */
+  alarmAcknowledged?: boolean;
 }
 
 export default Context;
