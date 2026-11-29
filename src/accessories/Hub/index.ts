@@ -102,8 +102,15 @@ export default class HubAccessory extends TapoAccessory {
       .getCharacteristic(this.Characteristic.SecuritySystemCurrentState)
       .onGet(CurrentState.get.bind(this));
 
-    this.targetChar = service
-      .getCharacteristic(this.Characteristic.SecuritySystemTargetState)
+    const targetCharacteristic = service.getCharacteristic(
+      this.Characteristic.SecuritySystemTargetState
+    );
+    // Set a valid initial value before restricting validValues to DISARM.
+    // HAP validates the current value when characteristic props are applied.
+    targetCharacteristic.updateValue(
+      this.Characteristic.SecuritySystemTargetState.DISARM
+    );
+    this.targetChar = targetCharacteristic
       .setProps({
         // Expose only DISARM in HomeKit. The plugin does not implement
         // arming/disarming of the Tapo hub; this write only stops its siren.
