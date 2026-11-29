@@ -166,17 +166,32 @@ test('real HAP server exposes SecuritySystem and accepts HomeKit stop-siren writ
       Characteristic.SecuritySystemCurrentState.ALARM_TRIGGERED
     );
 
-    const stopWrite = await request(port, '/characteristics', 'PUT', {
-      characteristics: [{
-        aid: 1,
-        iid: targetCharacteristic.iid,
-        value: Characteristic.SecuritySystemTargetState.DISARM
-      }]
+    // HAP intentionally refuses writes from an unpaired HTTP client, even
+    // when insecure reads are enabled. Dispatch the same parsed HAP write
+    // request through the real server's SET_CHARACTERISTICS event, which is
+    // the event emitted by its authenticated HTTP handler after pairing.
+    const stopWrite = await new Promise((resolve, reject) => {
+      const handled = hapAccessory._server.emit(
+        'set-characteristics',
+        {},
+        {
+          characteristics: [{
+            aid: 1,
+            iid: targetCharacteristic.iid,
+            value: Characteristic.SecuritySystemTargetState.DISARM
+          }]
+        },
+        (error, response) => {
+          if (error) {
+            reject(error);
+          } else {
+            resolve(response);
+          }
+        }
+      );
+      assert.equal(handled, true, 'HAP server has the accessory write handler registered');
     });
-    assert.ok(
-      stopWrite.status === 204 || stopWrite.status === 207,
-      `unexpected HAP write status: ${stopWrite.status}; response: ${JSON.stringify(stopWrite.data)}; commands: ${JSON.stringify(commands)}; insecure: ${hapAccessory._server.allowInsecureRequest}`
-    );
+    assert.ok(stopWrite);
     assert.deepEqual(commands, ['stopAlarm']);
     assert.equal(hapAccessory.context.alarmAcknowledged, true);
 
