@@ -160,9 +160,10 @@ test('virtual H100: polling recovers after offline and malformed responses', asy
   });
 
   try {
-    await tick();
+    await hub.pollAlarmState();
     assert.equal(current.value, Characteristic.SecuritySystemCurrentState.AWAY_ARM);
 
+    await hub.pollAlarmState();
     await hub.pollAlarmState();
     await hub.pollAlarmState();
     assert.equal(current.value, Characteristic.SecuritySystemCurrentState.ALARM_TRIGGERED);
@@ -184,7 +185,7 @@ test('virtual H100: missing alarm flag does not clear a known alarm or its ackno
   });
 
   try {
-    await tick();
+    await hub.pollAlarmState();
     assert.equal(current.value, Characteristic.SecuritySystemCurrentState.ALARM_TRIGGERED);
 
     hub.setAlarmAcknowledged(true);
