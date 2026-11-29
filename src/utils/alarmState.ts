@@ -35,6 +35,14 @@ export function resolveAlarmState(
     : lastKnownState;
 }
 
+/** HomeKit remains armed whenever H100 is not reporting an active alarm. */
+export function resolveHomeKitSecurityState(
+  alarmActive: boolean | undefined,
+  states: { awayArm: number; alarmTriggered: number }
+): number {
+  return alarmActive === true ? states.alarmTriggered : states.awayArm;
+}
+
 export type S200EventAction =
   | 'single-click'
   | 'double-click'
