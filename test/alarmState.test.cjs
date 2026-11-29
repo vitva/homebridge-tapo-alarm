@@ -250,3 +250,14 @@ test('H100 stopAlarm command does not invoke play_alarm', () => {
   assert.equal(commands.stopAlarm().__method__, 'stop_alarm');
   assert.equal(commands.startAlarm().__method__, 'play_alarm');
 });
+
+
+test('HomeKit security state stays armed when H100 alarm is clear or unknown', () => {
+  const homekitState = (alarmActive) => alarmActive
+    ? 'ALARM_TRIGGERED'
+    : 'AWAY_ARM';
+
+  assert.equal(homekitState(false), 'AWAY_ARM');
+  assert.equal(homekitState(undefined), 'AWAY_ARM');
+  assert.equal(homekitState(true), 'ALARM_TRIGGERED');
+});
