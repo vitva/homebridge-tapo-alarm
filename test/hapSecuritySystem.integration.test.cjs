@@ -128,22 +128,22 @@ test('real HAP server exposes SecuritySystem and accepts HomeKit stop-siren writ
     assert.ok(accessoryData, 'HAP accessory database contains the virtual H100');
 
     const securityService = accessoryData.services.find(
-      (service) => service.type === Service.SecuritySystem.UUID
+      (service) => service.type === uuid.toShortForm(Service.SecuritySystem.UUID)
     );
     assert.ok(securityService, 'SecuritySystem service is exposed over HAP');
 
     const currentCharacteristic = securityService.characteristics.find(
-      (item) => item.type === Characteristic.SecuritySystemCurrentState.UUID
+      (item) => item.type === uuid.toShortForm(Characteristic.SecuritySystemCurrentState.UUID)
     );
     const targetCharacteristic = securityService.characteristics.find(
-      (item) => item.type === Characteristic.SecuritySystemTargetState.UUID
+      (item) => item.type === uuid.toShortForm(Characteristic.SecuritySystemTargetState.UUID)
     );
     assert.ok(currentCharacteristic, 'CurrentState characteristic is exposed');
     assert.ok(targetCharacteristic, 'TargetState characteristic is exposed');
     assert.ok(targetCharacteristic.perms.includes('pw'), 'TargetState is writable');
     assert.ok(currentCharacteristic.perms.includes('ev'), 'CurrentState supports events');
     assert.deepEqual(
-      targetCharacteristic.validValues,
+      targetCharacteristic['valid-values'],
       [Characteristic.SecuritySystemTargetState.DISARM]
     );
 
