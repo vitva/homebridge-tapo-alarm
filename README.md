@@ -28,6 +28,8 @@ This project is derived from the archived [`homebridge-tp-link-tapo`](https://gi
 - When `in_alarm` is true, HomeKit reports `ALARM_TRIGGERED`; when it is false or has never been reported, HomeKit presents the system as `AWAY_ARM`. Camera privacy modes do not change this presentation.
 - Selecting the HomeKit `DISARM` target sends only `stop_alarm`. It does not send `play_alarm` and does not change the H100's physical arming mode. After the siren is stopped, the plugin relies on fresh H100 telemetry to confirm that `in_alarm` has cleared before HomeKit returns to `AWAY_ARM`.
 - The current implementation samples `in_alarm` locally once per second; it does not use a push-event subscription. This is best-effort detection, so an alarm state that begins and clears between polls can be missed.
+- HomeKit stop requests are deduplicated while one is in flight. A failed or negative response is reported to Homebridge/HomeKit and can be retried; after success, the plugin immediately refreshes H100 telemetry.
+- H100 requests have a 15-second network timeout. Commands to the same hub, including child-device requests, share one request lock so secure-session state is not used by overlapping requests.
 - The `in_alarm` flag is not guaranteed to stay true for the full ringtone playback time when the alarm duration is `Once`; do not treat audio playback duration as the alarm-state duration.
 
 ### S200 button events
@@ -95,7 +97,7 @@ Run the automated alarm-state and S200 event tests with:
 npm test
 ```
 
-The test suite covers missing alarm telemetry, alarm-state transitions, S200 startup baselines, single/double clicks, S200D rotation direction, chronological delivery of multiple events, same-timestamp entries, repeated events, and invalid timestamps. GitHub Actions tests the plugin against Homebridge 1.11 and 2.5 on Node.js 22, 24, and 26, including both CommonJS and ESM entry points.
+The test suite covers missing alarm telemetry, HomeKit alarm-state transitions, the HomeKit DISARM-to-H100 stop path, positive/negative/failed stop responses, retry behavior, concurrent stop requests, serialized child-device commands, safe IP/MAC discovery, S200 startup baselines, single/double clicks, S200D rotation direction, chronological delivery of multiple events, same-timestamp entries, repeated events, and invalid timestamps. Contact and motion sensors use bounded one-second polling and stop their timers on Homebridge shutdown. GitHub Actions tests the plugin against Homebridge 1.11 and 2.5 on Node.js 22, 24, and 26, including both CommonJS and ESM entry points.
 
 ## Credits
 
