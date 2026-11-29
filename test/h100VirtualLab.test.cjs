@@ -189,6 +189,7 @@ test('virtual H100: missing alarm flag does not clear a known alarm or its ackno
     assert.equal(current.value, Characteristic.SecuritySystemCurrentState.ALARM_TRIGGERED);
 
     hub.setAlarmAcknowledged(true);
+    hub.updateHomeKitSecurityState(true);
     await hub.pollAlarmState();
     assert.equal(hub.lastAlarmState, true);
     assert.equal(accessory.context.alarmAcknowledged, true);
