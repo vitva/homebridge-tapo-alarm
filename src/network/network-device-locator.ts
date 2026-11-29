@@ -31,7 +31,9 @@ class NetworkDeviceLocator {
     try {
       this.log.info('Locating device by IP address:', ipAddress);
       const devices = await find();
-      const device = devices.find((item) => item.ip === ipAddress);
+      const device = devices.find(
+        (item) => item.ip === ipAddress && typeof item.mac === 'string' && item.mac.length > 0
+      );
 
       if (!device) {
         this.log.error('Failed to find device for IP:', ipAddress);
@@ -54,8 +56,12 @@ class NetworkDeviceLocator {
     try {
       this.log.info('Locating device by MAC address:', macAddress);
       const devices = await find();
+      const normalizedMac = macAddress.trim().toLowerCase();
       const device = devices.find(
-        (item) => item.mac.toLowerCase() === macAddress.toLowerCase()
+        (item) =>
+          typeof item.mac === 'string' &&
+          item.mac.length > 0 &&
+          item.mac.toLowerCase() === normalizedMac
       );
 
       if (!device) {
