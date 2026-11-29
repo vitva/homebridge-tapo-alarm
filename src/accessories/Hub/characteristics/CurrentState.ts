@@ -5,26 +5,29 @@ import {
 } from 'homebridge';
 
 import { AccessoryThisType } from '..';
-import {
-  resolveAlarmState,
-  resolveHomeKitSecurityState
-} from '../../../utils/alarmState';
+import { resolveAlarmState } from '../../../utils/alarmState';
 
 const characteristic: {
   get: CharacteristicGetHandler;
 } & AccessoryThisType = {
   get: async function (): Promise<Nullable<CharacteristicValue>> {
     const deviceInfo = await this.tpLink.getInfo();
-    this.lastAlarmState = resolveAlarmState(
+    const alarmActive = resolveAlarmState(
       deviceInfo.in_alarm,
       this.lastAlarmState
     );
 
-    // Missing telemetry must not turn a previously detected alarm into clear.
-    return resolveHomeKitSecurityState(this.lastAlarmState, {
-      awayArm: this.Characteristic.SecuritySystemCurrentState.AWAY_ARM,
-      alarmTriggered: this.Characteristic.SecuritySystemCurrentState.ALARM_TRIGGERED
-    });
+    // A confirmed clear state releases a previous HomeKit acknowledgement.
+    if (alarmActive === false) {
+      this.setAlarmAcknowledged(false);
+    }
+
+    if (alarmActive !== undefined) {
+      this.lastAlarmState = alarmActive;
+    }
+
+    // Keep the characteristic cache in sync with direct HomeKit reads too.
+    return this.updateHomeKitSecurityState(alarmActive);
   }
 };
 
