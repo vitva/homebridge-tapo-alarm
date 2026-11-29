@@ -235,3 +235,18 @@ test('S200 event actions map clicks and both physical rotation directions', () =
     undefined
   );
 });
+
+
+const commands = require('../src/api/commands.ts').default;
+
+test('H100 stopAlarm command sends only the stop_alarm method', () => {
+  assert.deepEqual(commands.stopAlarm(), {
+    __method__: 'stop_alarm'
+  });
+});
+
+test('H100 stopAlarm command does not invoke play_alarm', () => {
+  assert.notDeepEqual(commands.stopAlarm(), commands.startAlarm());
+  assert.equal(commands.stopAlarm().__method__, 'stop_alarm');
+  assert.equal(commands.startAlarm().__method__, 'play_alarm');
+});
