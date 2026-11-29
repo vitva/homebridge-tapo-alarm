@@ -107,6 +107,12 @@ export default class HubAccessory extends TapoAccessory {
       this.Characteristic.SecuritySystemTargetState.DISARM
     );
 
+    // The HomeKit alarm is presented as armed at all times unless H100
+    // reports an active alarm. Camera privacy modes do not change this state.
+    this.currentChar.updateValue(
+      this.Characteristic.SecuritySystemCurrentState.AWAY_ARM
+    );
+
     this.startAlarmStatePolling();
     this.platform.api.on('shutdown', () => this.cleanup());
   }
@@ -167,7 +173,7 @@ export default class HubAccessory extends TapoAccessory {
         this.currentChar.updateValue(
           alarmActive
             ? this.Characteristic.SecuritySystemCurrentState.ALARM_TRIGGERED
-            : this.Characteristic.SecuritySystemCurrentState.DISARMED
+            : this.Characteristic.SecuritySystemCurrentState.AWAY_ARM
         );
         this.log.info(
           'H100 alarm state:',
