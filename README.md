@@ -16,8 +16,8 @@ This project is derived from the archived [`homebridge-tp-link-tapo`](https://gi
 ## Project goals
 
 - Preserve Tapo H100 and physical S200 button support.
-- Report actual H100 alarm state to HomeKit while keeping Tapo arming and siren control in the Tapo app.
-- Keep the required HomeKit target-state characteristic limited to `DISARM`; HomeKit writes do not control the H100.
+- Report the H100 alarm state to HomeKit while leaving physical arming/disarming under Tapo app control.
+- Expose only `DISARM` as the HomeKit target action; writing it sends the H100 `stop_alarm` command to silence an active siren, without changing the hub's physical arming mode.
 - Improve alarm-state polling and reliability while preserving upstream functionality.
 
 ### H100 alarm-state semantics
@@ -25,6 +25,8 @@ This project is derived from the archived [`homebridge-tp-link-tapo`](https://gi
 - The plugin reports the hub's live `in_alarm` flag. It does not infer an alarm from arming mode or from ringtone playback alone.
 - `in_alarm` and `in_alarm_source` describe an alarm that is active now; the H100 does not expose a local history of past alarm events.
 - If the hub omits `in_alarm` in a response, the plugin keeps the last known state rather than treating missing telemetry as an alarm-clear event.
+- When `in_alarm` is true, HomeKit reports `ALARM_TRIGGERED`; when it is false or has never been reported, HomeKit presents the system as `AWAY_ARM`. Camera privacy modes do not change this presentation.
+- Selecting the HomeKit `DISARM` target sends only `stop_alarm`. It does not send `play_alarm` and does not change the H100's physical arming mode. After the siren is stopped, the plugin relies on fresh H100 telemetry to confirm that `in_alarm` has cleared before HomeKit returns to `AWAY_ARM`.
 - The current implementation samples `in_alarm` locally once per second; it does not use a push-event subscription. This is best-effort detection, so an alarm state that begins and clears between polls can be missed.
 - The `in_alarm` flag is not guaranteed to stay true for the full ringtone playback time when the alarm duration is `Once`; do not treat audio playback duration as the alarm-state duration.
 
