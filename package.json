@@ -92,5 +92,6 @@
       "import": "./dist-esm/index.js",
       "require": "./dist/index.js"
     }
-  }
+  },
+  "homepage": "https://github.com/vitva/homebridge-tapo-alarm"
 }
