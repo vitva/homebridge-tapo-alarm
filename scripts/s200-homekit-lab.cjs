@@ -6,6 +6,12 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const readline = require('node:readline');
 
+if (process.argv[2] === '--help' || process.argv[2] === '-h') {
+  console.log('Usage: npm run lab:s200 -- [S200B|S200D]');
+  console.log('Starts a pairable virtual HomeKit button accessory backed by a mock H100 event log.');
+  process.exit(0);
+}
+
 const model = (process.argv[2] || 'S200B').toUpperCase();
 if (!['S200B', 'S200D'].includes(model)) {
   console.error('Usage: npm run lab:s200 -- [S200B|S200D]');
