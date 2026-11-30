@@ -170,7 +170,9 @@ export default class Platform implements DynamicPlatformPlugin {
       const parentResults = await Promise.all(
         validAddresses.map((address: NetworkAddressConfig) => this.loadDevice(address, email, password))
       );
-      const allParentsFound = parentResults.every(Boolean);
+      // Do not prune cached accessories when any configured address was invalid.
+      const allParentsFound =
+        validAddresses.length === addresses.length && parentResults.every(Boolean);
       let allChildListsRead = true;
 
       if (allParentsFound) {
