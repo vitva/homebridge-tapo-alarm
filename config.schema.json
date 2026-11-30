@@ -7,14 +7,16 @@
     "properties": {
       "name": {
         "type": "string",
-        "default": "Tapo Alarm"
+        "default": "Tapo Alarm",
+        "minLength": 1
       },
       "email": {
         "type": "string",
         "format": "email"
       },
       "password": {
-        "type": "string"
+        "type": "string",
+        "minLength": 1
       },
       "addresses": {
         "type": "array",
@@ -22,7 +24,8 @@
           "type": "object",
           "properties": {
             "value": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1
             },
             "type": {
               "type": "string",
@@ -49,7 +52,9 @@
             "value",
             "type"
           ]
-        }
+        },
+        "minItems": 1,
+        "description": "At least one H100 address is required. Use a static IP address or the hub MAC address."
       },
       "hiddenDevices": {
         "type": "array",
