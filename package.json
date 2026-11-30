@@ -45,7 +45,6 @@
   },
   "keywords": [
     "homebridge-plugin",
-    "Adaptive Lighting",
     "tplink",
     "tp-link",
     "tp",
@@ -61,7 +60,10 @@
     "security-system",
     "h100",
     "s200",
-    "supports-hap"
+    "supports-hap",
+    "homekit",
+    "button",
+    "tapo-h100"
   ],
   "dependencies": {
     "async-lock": "^1.4.1",
