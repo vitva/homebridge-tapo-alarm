@@ -40,7 +40,6 @@
     "watch": "npm run build && npm link && nodemon",
     "prepare": "npm run build",
     "test": "node --test test/*.test.cjs",
-    "lab:s200": "node scripts/s200-homekit-lab.cjs",
     "build:cjs": "rimraf ./dist && tsc",
     "build:esm": "rimraf ./dist-esm && tsc -p tsconfig.esm.json && node scripts/fix-esm-imports.cjs"
   },
@@ -54,6 +53,7 @@
     "light",
     "bulb",
     "adaptive",
+    "lighting",
     "tapo",
     "smart",
     "Smart Home",
