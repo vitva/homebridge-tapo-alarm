@@ -19,10 +19,9 @@ if (!['S200B', 'S200D'].includes(model)) {
 }
 
 // Keep pairing data separate from the real Homebridge installation.
-if (!process.env.HAP_STORAGE_PATH) {
-  process.env.HAP_STORAGE_PATH = path.join(os.homedir(), '.homebridge-s200-button-lab');
-}
-fs.mkdirSync(process.env.HAP_STORAGE_PATH, { recursive: true });
+const storagePath = process.env.HAP_LAB_STORAGE_PATH
+  || path.join(os.homedir(), '.homebridge-s200-button-lab');
+fs.mkdirSync(storagePath, { recursive: true });
 
 require('ts-node').register({
   transpileOnly: true,
@@ -36,7 +35,11 @@ try {
   hap = require('hap-nodejs');
 }
 
-const { Accessory, Categories, Characteristic, Service, uuid } = hap;
+const { Accessory, Categories, Characteristic, HAPStorage, Service, uuid } = hap;
+if (!HAPStorage || typeof HAPStorage.setCustomStoragePath !== 'function') {
+  throw new Error('This HAP-NodeJS version does not support isolated lab storage.');
+}
+HAPStorage.setCustomStoragePath(storagePath);
 const ButtonAccessory = require('../src/accessories/Button/index.ts').default;
 
 const username = model === 'S200D' ? '02:00:00:20:00:02' : '02:00:00:20:00:01';
@@ -150,6 +153,7 @@ async function main() {
   console.log('Pairing code:', pincode);
   console.log('HAP username:', username);
   console.log('Pair it in Apple Home → Add Accessory → More Options.');
+  console.log('Pairing storage:', storagePath);
   console.log('The lab uses a separate HAP storage directory and does not change Homebridge config.');
   printMenu();
 
