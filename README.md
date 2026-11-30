@@ -28,7 +28,7 @@ This project retains the supported Tapo accessory types from its archived upstre
 - S200B and S200D button events are exposed as Stateless Programmable Switch events, including the two S200D rotation directions.
 - H100 discovery, alarm handling, and child-device requests include retry, state-preservation, and concurrency protections covered by automated tests.
 
-The verified `homebridge-tplink-smarthome` plugin explicitly does not support Tapo devices; this project targets Tapo H100 and S200 functionality rather than Kasa devices. The upstream origin and all required attribution are retained in this repository and its `NOTICE` file.
+The archived upstream `homebridge-tp-link-tapo` project is itself listed among Homebridge's verified plugins and already supports the H100 hub and S200 button. This repository is a maintained derivative, not an unrelated replacement. Its additional work includes explicit H100 alarm-state semantics and safe `stop_alarm` handling, S200D clockwise/counter-clockwise event services, event-log cursor and ordering protections, serialized H100 requests, and an automated virtual HomeKit test suite. Because the upstream verified plugin covers overlapping device types, any Verified request for this package should be submitted transparently as a request to replace or continue the existing verified integration, with the Homebridge maintainers deciding whether the improvements justify that change. The upstream origin and all required attribution are retained in this repository and its `NOTICE` file.
 
 ### H100 alarm-state semantics
 
