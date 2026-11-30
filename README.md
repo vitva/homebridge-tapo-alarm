@@ -89,39 +89,15 @@ The Homebridge settings page includes a device list with an individual visibilit
 
 The custom settings page also contains the Tapo account and H100 address fields; use its **Save settings** button to apply connection and visibility changes.
 
-## Development and HomeKit laboratory
+## Development
 
-Run the automated alarm-state and S200 event tests with:
+Run the fully virtual alarm-state and S200 button tests with:
 
 ```bash
 npm test
 ```
 
-The S200 HomeKit lab publishes a real, pairable HAP accessory on the local network and drives it with a virtual H100 event log. It uses the plugin's actual `ButtonAccessory` implementation, not a second mock implementation. No Tapo account, physical H100/S200, Homebridge config change, or npm release is required.
-
-Start an S200B lab:
-
-```bash
-npm run lab:s200 -- S200B
-```
-
-Or start an S200D lab (including both rotation directions):
-
-```bash
-npm run lab:s200 -- S200D
-```
-
-Show the available options without starting the accessory:
-
-```bash
-npm run lab:s200 -- --help
-```
-
-When the script prints the pairing code, add the accessory in Apple Home using **Add Accessory → More Options**. Keep the phone and the computer running the lab on the same local network. Enter `1` or `2` in the lab terminal to simulate a single or double press. For S200D, enter `3` or `4` to simulate clockwise or counter-clockwise rotation. HomeKit button presses are event notifications; create a Home automation triggered by the corresponding button event to verify that the paired controller receives them. Enter `q` to stop the lab.
-
-Pairing data is isolated in `~/.homebridge-s200-button-lab`, separate from the real Homebridge storage. The lab does not modify the running Homebridge bridge or its configuration. Set `HAP_PINCODE` to use a different pairing code or `HAP_LAB_STORAGE_PATH` to choose another isolated storage directory.
-
-The automated suite covers missing alarm telemetry, HomeKit alarm-state transitions, the HomeKit DISARM-to-H100 stop path, positive/negative/failed stop responses, retry behavior, concurrent stop requests, serialized child-device commands, safe IP/MAC discovery, S200 startup baselines, single/double clicks, S200D rotation direction, chronological delivery of multiple events, same-timestamp entries, repeated events, and invalid timestamps. The virtual HAP integration tests also verify the actual S200 accessory services and event-notification calls. GitHub Actions tests the plugin against Homebridge 1.11 and 2.5 on Node.js 22, 24, and 26, including both CommonJS and ESM entry points.
+The S200 integration tests instantiate the plugin's real `ButtonAccessory`, feed it a virtual H100 event log, and expose its services through a real loopback HAP-NodeJS server. They verify S200B single/double clicks, S200D click and both rotation directions, HomeKit service labels and event delivery, event ordering, duplicate suppression, and shutdown behavior. No physical H100/S200, Tapo account, daча network, iPhone, manual pairing, or changes to a running Homebridge instance are required. The wider suite also covers missing alarm telemetry, HomeKit alarm-state transitions, the HomeKit DISARM-to-H100 stop path, stop responses/retries, concurrent stop requests, serialized child-device commands, safe IP/MAC discovery, startup baselines, same-timestamp entries, repeated events, and invalid timestamps. GitHub Actions tests the plugin against Homebridge 1.11 and 2.5 on Node.js 22, 24, and 26, including both CommonJS and ESM entry points.
 
 ## Credits
 
