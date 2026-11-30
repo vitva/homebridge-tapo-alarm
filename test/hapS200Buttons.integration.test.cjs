@@ -179,14 +179,14 @@ test('real HAP server exposes S200B and delivers single/double press events from
       Characteristic.ProgrammableSwitchEvent.DOUBLE_PRESS
     );
 
-    const currentValue = await request(
-      lab.port,
-      `/characteristics?id=1.${eventData.iid}`
-    );
-    assert.equal(currentValue.status, 200);
     assert.equal(
-      currentValue.data.characteristics[0].value,
-      Characteristic.ProgrammableSwitchEvent.DOUBLE_PRESS
+      eventCharacteristic.value,
+      Characteristic.ProgrammableSwitchEvent.DOUBLE_PRESS,
+      'the HAP characteristic retains the last emitted event'
+    );
+    assert.ok(
+      !eventData.perms.includes('pr'),
+      'ProgrammableSwitchEvent is event-only and is not exposed as a readable state'
     );
   } finally {
     await lab.close();
