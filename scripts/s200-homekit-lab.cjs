@@ -1,3 +1,4 @@
+/* eslint-env node */
 /* eslint-disable no-console */
 const fs = require('node:fs');
 const os = require('node:os');
@@ -12,7 +13,9 @@ if (!['S200B', 'S200D'].includes(model)) {
 }
 
 // Keep pairing data separate from the real Homebridge installation.
-process.env.HAP_STORAGE_PATH ||= path.join(os.homedir(), '.homebridge-s200-button-lab');
+if (!process.env.HAP_STORAGE_PATH) {
+  process.env.HAP_STORAGE_PATH = path.join(os.homedir(), '.homebridge-s200-button-lab');
+}
 fs.mkdirSync(process.env.HAP_STORAGE_PATH, { recursive: true });
 
 require('ts-node').register({
