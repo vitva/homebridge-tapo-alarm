@@ -36,7 +36,7 @@ try {
   hap = require('hap-nodejs');
 }
 
-const { Accessory, Characteristic, Service, uuid } = hap;
+const { Accessory, Categories, Characteristic, Service, uuid } = hap;
 const ButtonAccessory = require('../src/accessories/Button/index.ts').default;
 
 const username = model === 'S200D' ? '02:00:00:20:00:02' : '02:00:00:20:00:01';
@@ -127,17 +127,19 @@ function shutdown() {
   console.log('Stopping virtual S200 lab…');
   button.cleanup();
   api.emit('shutdown');
-  accessory.unpublish();
+  void accessory.unpublish().catch((error) => {
+    console.error('Error while unpublishing the virtual accessory:', error);
+  });
   process.exitCode = 0;
 }
 
 async function main() {
   await waitForPolling();
 
-  accessory.publish({
+  await accessory.publish({
     username,
     pincode,
-    category: Accessory.Categories.SWITCH
+    category: Categories.PROGRAMMABLE_SWITCH
   });
 
   console.log('');
