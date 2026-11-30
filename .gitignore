@@ -3,7 +3,6 @@ dist
 
 # Test configuration
 test/hbConfig
-.homebridge-s200-button-lab/
 
 # ------------- Defaults ------------- #
 
@@ -34,7 +33,7 @@ coverage
 # nyc test coverage
 .nyc_output
 
-# Grunt intermediate storage (https://gruntjs.com/creating-plugins#storing-data)
+# Grunt intermediate storage (https://gruntjs.com/creating-plugins#storing-task-files)
 .grunt
 
 # Bower dependency directory (https://bower.io/)
@@ -82,6 +81,7 @@ web_modules/
 .env.test
 
 # parcel-bundler cache (https://parceljs.org/)
+.cache
 .parcel-cache
 
 # Next.js build output
@@ -89,8 +89,15 @@ web_modules/
 
 # Nuxt.js build / generate output
 .nuxt
+dist
 
 # Gatsby files
+.cache/
+# Comment in the public line in if your project uses Gatsby and not Next.js
+# https://nextjs.org/blog/next-9-1#public-directory-support
+# public
+
+# vuepress build output
 .vuepress/dist
 
 # Serverless directories
@@ -105,10 +112,11 @@ web_modules/
 # TernJS port file
 .tern-port
 
-# Stores VSCode versions used to test VS Code extensions
+# Stores VSCode versions used for testing VSCode extensions
 .vscode-test
 
 # yarn v2
+
 .yarn/cache
 .yarn/unplugged
 .yarn/build-state.yml
