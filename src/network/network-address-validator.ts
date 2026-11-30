@@ -3,6 +3,10 @@ import { NetworkAddressConfig } from "../@types/network-address-config";
 
 class NetworkAddressValidator {
     static validate(address: NetworkAddressConfig): boolean {
+        if (!address || typeof address.value !== 'string' || !address.value.trim()) {
+            return false;
+        }
+
         if (address.type === 'IP') {
             return this.validateIP(address.value);
         } else if (address.type === 'MAC') {
