@@ -16,6 +16,10 @@ try {
   hap = require('hap-nodejs');
 }
 
+const configureHapStorage = require('./hap-storage.cjs');
+const cleanupHapStorage = configureHapStorage(hap);
+test.after(() => cleanupHapStorage());
+
 const { Accessory, Categories, Characteristic, Service, uuid } = hap;
 const ButtonAccessory = require('../src/accessories/Button/index.ts').default;
 
