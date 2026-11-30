@@ -25,6 +25,7 @@ import ContactAccessory from './accessories/Contact';
 import MotionSensorAccessory from './accessories/MotionSensor';
 import NetworkDeviceLocator from './network/network-device-locator';
 import { NetworkAddressConfig } from './@types/network-address-config';
+import { NetworkAddressValidator } from './network/network-address-validator';
 import { TapoDevice } from './tapo/tapo-device';
 
 export default class Platform implements DynamicPlatformPlugin {
@@ -140,6 +141,25 @@ export default class Platform implements DynamicPlatformPlugin {
         return;
       }
 
+      // Reject malformed addresses before local-devices performs a network scan.
+      // This also prevents placeholder values in configuration checks from
+      // triggering ARP discovery during Homebridge startup.
+      const validAddresses = addresses.filter((address: NetworkAddressConfig) =>
+        NetworkAddressValidator.validate(address)
+      );
+      if (validAddresses.length !== addresses.length) {
+        this.log.warn(
+          'Ignoring invalid H100 address entries. Check that each address is a valid IPv4 address or MAC address.'
+        );
+      }
+      if (validAddresses.length === 0) {
+        this.log.warn(
+          'No valid H100 addresses are configured. Keeping cached accessories until a valid address is provided.'
+        );
+        discoveryComplete = true;
+        return;
+      }
+
       // Track the actual accessory UUIDs resolved from the configured addresses.
       // IP addresses must not be converted directly to HomeKit UUIDs: discovery
       // resolves both IP and MAC entries to the device MAC before UUID creation.
@@ -148,9 +168,11 @@ export default class Platform implements DynamicPlatformPlugin {
       });
 
       const parentResults = await Promise.all(
-        addresses.map((address) => this.loadDevice(address, email, password))
+        validAddresses.map((address: NetworkAddressConfig) => this.loadDevice(address, email, password))
       );
-      const allParentsFound = parentResults.every(Boolean);
+      // Do not prune cached accessories when any configured address was invalid.
+      const allParentsFound =
+        validAddresses.length === addresses.length && parentResults.every(Boolean);
       let allChildListsRead = true;
 
       if (allParentsFound) {
