@@ -111,6 +111,12 @@ Or start an S200D lab (including both rotation directions):
 npm run lab:s200 -- S200D
 ```
 
+Show the available options without starting the accessory:
+
+```bash
+npm run lab:s200 -- --help
+```
+
 When the script prints the pairing code, add the accessory in Apple Home using **Add Accessory → More Options**. Keep the phone and the computer running the lab on the same local network. Enter `1` or `2` in the lab terminal to simulate a single or double press. For S200D, enter `3` or `4` to simulate clockwise or counter-clockwise rotation. HomeKit button presses are event notifications; create a Home automation triggered by the corresponding button event to verify that the paired controller receives them. Enter `q` to stop the lab.
 
 Pairing data is isolated in `~/.homebridge-s200-button-lab`, separate from the real Homebridge storage. The lab does not modify the running Homebridge bridge or its configuration. Set `HAP_PINCODE` to use a different pairing code if needed.
