@@ -20,6 +20,16 @@ This project is derived from the archived [`homebridge-tp-link-tapo`](https://gi
 - Expose only `DISARM` as the HomeKit target action; writing it sends the H100 `stop_alarm` command to silence an active siren, without changing the hub's physical arming mode.
 - Improve alarm-state polling and reliability while preserving upstream functionality.
 
+### What makes this plugin distinct
+
+This project retains the supported Tapo accessory types from its archived upstream codebase and adds focused HomeKit integration for Tapo security controls:
+
+- H100 alarm telemetry is exposed as a HomeKit Security System. The HomeKit `DISARM` action sends only the H100 `stop_alarm` command; it does not change the hub's physical arming mode or camera privacy settings.
+- S200B and S200D button events are exposed as Stateless Programmable Switch events, including the two S200D rotation directions.
+- H100 discovery, alarm handling, and child-device requests include retry, state-preservation, and concurrency protections covered by automated tests.
+
+The verified `homebridge-tplink-smarthome` plugin explicitly does not support Tapo devices; this project targets Tapo H100 and S200 functionality rather than Kasa devices. The upstream origin and all required attribution are retained in this repository and its `NOTICE` file.
+
 ### H100 alarm-state semantics
 
 - The plugin reports the hub's live `in_alarm` flag. It does not infer an alarm from arming mode or from ringtone playback alone.
