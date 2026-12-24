@@ -49,6 +49,7 @@
   let cachedDevices = [];
   let hiddenDevices = [];
   let syncQueue = Promise.resolve();
+  let syncTimer;
   let syncVersion = 0;
   let uiReady = false;
   const byId = (id) => document.getElementById(id);
@@ -89,36 +90,37 @@
   function queueConfigUpdate() {
     if (!uiReady) return;
     const version = ++syncVersion;
+    clearTimeout(syncTimer);
     setSaveAvailability(false);
     byId('status').textContent = 'Обновление конфигурации…';
-    syncQueue = syncQueue.then(async () => {
-      const next = readConfig();
-      if (!next.email || !next.password) {
-        if (version === syncVersion) {
+    syncTimer = setTimeout(() => {
+      syncQueue = syncQueue.then(async () => {
+        if (version !== syncVersion) return;
+        const next = readConfig();
+        if (!next.email || !next.password) {
           byId('status').textContent = 'Укажи почту и пароль Tapo, чтобы сохранить настройки.';
           setSaveAvailability(false);
+          return;
         }
-        return;
-      }
-      const nextBlocks = [...blocks];
-      const index = nextBlocks.findIndex((item) => item.platform === PLATFORM);
-      if (index >= 0) nextBlocks[index] = next;
-      else nextBlocks.push(next);
-      await homebridge.updatePluginConfig(nextBlocks);
-      blocks = nextBlocks;
-      config = next;
-      if (version === syncVersion) {
-        byId('status').textContent = 'Изменения готовы. Нажми основную кнопку «Сохранить» Homebridge.';
-        setSaveAvailability(true);
-      }
-    }).catch((error) => {
-      if (version === syncVersion) {
-        byId('status').textContent = 'Не удалось подготовить конфигурацию к сохранению.';
-        setSaveAvailability(false);
-        homebridge.toast.error(error?.message || String(error));
-      }
-    });
-    return syncQueue;
+        const nextBlocks = [...blocks];
+        const index = nextBlocks.findIndex((item) => item.platform === PLATFORM);
+        if (index >= 0) nextBlocks[index] = next;
+        else nextBlocks.push(next);
+        await homebridge.updatePluginConfig(nextBlocks);
+        blocks = nextBlocks;
+        config = next;
+        if (version === syncVersion) {
+          byId('status').textContent = 'Изменения готовы. Нажми основную кнопку «Сохранить» Homebridge.';
+          setSaveAvailability(true);
+        }
+      }).catch((error) => {
+        if (version === syncVersion) {
+          byId('status').textContent = 'Не удалось подготовить конфигурацию к сохранению.';
+          setSaveAvailability(false);
+          homebridge.toast.error(error?.message || String(error));
+        }
+      });
+    }, 250);
   }
   function renderAddresses(addresses) {
     const root = byId('addresses');
@@ -167,7 +169,7 @@
       '<div class="d-flex justify-content-between align-items-center border-bottom py-3">' +
       '<div class="me-3" style="min-width:0"><div class="fw-semibold">' + escapeHtml(device.name) + '</div>' +
       '<div class="small text-muted">' + escapeHtml(device.model || device.deviceType || 'Tapo') +
-      ' · ID: <code>' + escapeHtml(device.deviceId) + '</code></div></div>' +
+      ' · ID: <code class="text-break">' + escapeHtml(device.deviceId) + '</code></div></div>' +
       '<div class="form-check form-switch flex-shrink-0"><input class="form-check-input device-visibility" type="checkbox" role="switch" data-uuid="' +
       escapeHtml(device.uuid) + '" ' + (device.hidden ? '' : 'checked') + ' aria-label="Показывать устройство в HomeKit">' +
       '<label class="form-check-label small">' + (device.hidden ? 'Скрыто' : 'В HomeKit') + '</label></div></div>'
