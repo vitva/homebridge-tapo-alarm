@@ -6,6 +6,11 @@
   <div class="card mb-4">
     <div class="card-header"><strong>Устройства</strong></div>
     <div class="card-body">
+      <div class="form-check form-switch mb-3">
+        <input class="form-check-input" type="checkbox" role="switch" id="show-child-devices" checked>
+        <label class="form-check-label fw-semibold" for="show-child-devices">Показывать кнопки и датчики H100</label>
+        <div class="form-text">Выключите, чтобы оставить в HomeKit только сигнализацию. Индивидуальные переключатели ниже работают дополнительно.</div>
+      </div>
       <div class="d-flex justify-content-between align-items-center mb-3">
         <span class="text-muted small">Управление видимостью отдельных устройств</span>
         <button id="refresh-devices" class="btn btn-sm btn-outline-secondary" type="button">Обновить список</button>
@@ -155,6 +160,7 @@
     const index = blocks.findIndex((item) => item.platform === PLATFORM);
     config = index >= 0 ? { ...blocks[index] } : { platform: PLATFORM, name: 'Tapo Alarm' };
     hiddenDevices = normalizeHidden(config.hiddenDevices);
+    byId('show-child-devices').checked = config.showChildDevices !== false;
     byId('config-name').value = config.name || 'Tapo Alarm';
     byId('email').value = config.email || '';
     byId('password').value = config.password || '';
@@ -175,7 +181,16 @@
         homebridge.toast.error('Укажи почту и пароль аккаунта Tapo.');
         return;
       }
-      const next = { ...config, platform: PLATFORM, name, email, password, addresses, hiddenDevices };
+      const next = {
+        ...config,
+        platform: PLATFORM,
+        name,
+        email,
+        password,
+        addresses,
+        hiddenDevices,
+        showChildDevices: byId('show-child-devices').checked
+      };
       const nextBlocks = [...blocks];
       const currentIndex = nextBlocks.findIndex((item) => item.platform === PLATFORM);
       if (currentIndex >= 0) nextBlocks[currentIndex] = next;
