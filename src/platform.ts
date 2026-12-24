@@ -165,6 +165,14 @@ export default class Platform implements DynamicPlatformPlugin {
           discoveredHubs.map((hub) => `${hub.model || hub.type} at ${hub.ip}`).join(', ')
         );
       } else {
+        if (discoveredDevices.length > 0) {
+          this.log.info(
+            'Tapo UDP devices seen (not classified as H100):',
+            discoveredDevices
+              .map((device) => `${device.model || 'unknown model'} / ${device.type || 'unknown type'} at ${device.ip}`)
+              .join('; ')
+          );
+        }
         this.log.debug(
           'No H100 hub was returned by UDP discovery. Trying configured addresses as a fallback.'
         );
