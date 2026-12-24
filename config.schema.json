@@ -88,8 +88,7 @@
       "platform",
       "name",
       "email",
-      "password",
-      
+      "password"
     ]
   },
   "customUi": true
