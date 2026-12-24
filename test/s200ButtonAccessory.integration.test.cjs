@@ -21,6 +21,30 @@ try {
 const { Accessory, Characteristic, Service, uuid } = hap;
 const ButtonAccessory = require('../src/accessories/Button/index.ts').default;
 
+const TapoAccessory = require('../src/@types/TapoAccessory.ts').default;
+
+test('H100 child discovery recognizes button category even when device type is SMART.BUTTON', () => {
+  const child = {
+    device_id: 'virtual-button',
+    type: 'SMART.BUTTON',
+    category: 'button',
+    model: 'S200B'
+  };
+
+  assert.equal(TapoAccessory.GetChildType(child), 'LightBulb');
+});
+
+test('H100 child discovery still recognizes sensor-type buttons', () => {
+  const child = {
+    device_id: 'virtual-sensor-button',
+    type: 'SENSOR',
+    category: 'button',
+    model: 'S200D'
+  };
+
+  assert.equal(TapoAccessory.GetChildType(child), 'LightBulb');
+});
+
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 function createButton(model, logResponses) {
