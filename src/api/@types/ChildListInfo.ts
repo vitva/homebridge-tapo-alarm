@@ -24,6 +24,12 @@ export interface ChildInfo {
   report_interval: number;
   region: string;
   detected: boolean;
+  current_temp?: number;
+  current_humidity?: number;
+  temp_unit?: string;
+  current_temp_exception?: number;
+  current_humidity_exception?: number;
+  battery_percentage?: number;
 }
 
 interface ChildListInfo {
