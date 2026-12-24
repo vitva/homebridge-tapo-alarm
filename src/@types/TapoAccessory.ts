@@ -11,7 +11,8 @@ export enum ChildType {
   Unknown = 'Unknown',
   Button = 'LightBulb',
   Contact = 'Contact',
-  MotionSensor = 'MotionSensor'
+  MotionSensor = 'MotionSensor',
+  TemperatureHumidity = 'TemperatureHumidity'
 }
 
 abstract class TapoAccessory {
@@ -58,6 +59,10 @@ abstract class TapoAccessory {
 
       if (category.includes('motion-sensor')) {
         return ChildType.MotionSensor;
+      }
+
+      if (category.includes('temp-hmdt-sensor')) {
+        return ChildType.TemperatureHumidity;
       }
     }
 
