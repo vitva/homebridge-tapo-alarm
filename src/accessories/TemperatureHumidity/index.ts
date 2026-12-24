@@ -45,19 +45,9 @@ export default class TemperatureHumidityAccessory extends TapoAccessory {
     const temperatureService =
       this.accessory.getService(this.platform.Service.TemperatureSensor) ||
       this.accessory.addService(this.platform.Service.TemperatureSensor);
-    temperatureService.setCharacteristic(
-      this.platform.Characteristic.Name,
-      this.deviceInfo.nickname
-    );
-
     const humidityService =
       this.accessory.getService(this.platform.Service.HumiditySensor) ||
       this.accessory.addService(this.platform.Service.HumiditySensor);
-    humidityService.setCharacteristic(
-      this.platform.Characteristic.Name,
-      this.deviceInfo.nickname
-    );
-
     temperatureService
       .getCharacteristic(this.platform.Characteristic.CurrentTemperature)
       .onGet(async () => {
