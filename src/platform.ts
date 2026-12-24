@@ -256,18 +256,6 @@ export default class Platform implements DynamicPlatformPlugin {
 
               const childUUID = this.api.hap.uuid.generate(device.device_id);
 
-              // Alarm-only mode keeps the H100 Security System but does not
-              // publish any H100 child devices (buttons or sensors) to HomeKit.
-              if (this.config?.showChildDevices === false) {
-                const cachedChild = this.accessories.find(
-                  (accessory) => accessory.UUID === childUUID
-                );
-                if (cachedChild) {
-                  this.unregisterHiddenAccessory(cachedChild);
-                }
-                return true;
-              }
-
               const loaded = await this.loadChildDevice(
                 device.device_id,
                 device,
