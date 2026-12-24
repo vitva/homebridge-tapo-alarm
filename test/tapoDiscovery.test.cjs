@@ -62,7 +62,12 @@ test('recognizes H100 hubs by model or hub device type', () => {
   }), true);
 
   assert.equal(isTapoH100({
-    id: 'three', ip: '192.0.2.3', mac: '', type: 'SMART.TAPOPLUG',
+    id: 'three', ip: '192.0.2.3', mac: '', type: 'SMART.HUB',
+    model: '', protocol: 'klap', port: 80, nickname: ''
+  }), true);
+
+  assert.equal(isTapoH100({
+    id: 'four', ip: '192.0.2.4', mac: '', type: 'SMART.TAPOPLUG',
     model: 'P110', protocol: 'klap', port: 80, nickname: ''
   }), false);
 });
