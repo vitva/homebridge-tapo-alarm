@@ -78,9 +78,12 @@ export function parseTapoDiscoveryMessage(
 }
 
 export function isTapoH100(device: TapoDiscoveryDevice): boolean {
-  return /^H100(?:$|[^0-9])/i.test(device.model) ||
-    /(?:^|[._-])TAPOHUB(?:$|[._-])/i.test(device.type) ||
-    /^HUB$/i.test(device.type);
+  const model = String(device.model ?? '').trim().toUpperCase();
+  const type = String(device.type ?? '').trim().toUpperCase();
+
+  // Model is the strongest identifier. Firmware variants may expose the hub
+  // as SMART.TAPOHUB, SMART.HUB, or another type containing the HUB token.
+  return /^H100(?:$|[^0-9])/.test(model) || type.includes('HUB');
 }
 
 export function discoverTapoDevices({
