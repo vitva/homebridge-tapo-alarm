@@ -36,21 +36,20 @@
       </div>
       <div id="addresses"></div>
       <div class="form-text">H100 обнаруживается автоматически в локальной сети. IP или MAC можно добавить как резервный способ поиска.</div>
+      <div class="alert alert-info mt-3 mb-0 small">После изменения настроек нажми основную кнопку «Сохранить» в окне Homebridge. Она сохранит конфигурацию, закроет это окно и запустит применение настроек.</div>
     </div>
   </div>
-  <div class="d-flex align-items-center gap-3 mb-3">
-    <button id="save" class="btn btn-primary" type="button">Сохранить настройки</button>
-    <span id="status" class="small text-muted" role="status"></span>
-  </div>
+  <div id="status" class="small text-muted mb-3" role="status" aria-live="polite"></div>
 </div>
 <script>
 (async () => {
-  if (typeof homebridge.disableSaveButton === 'function') homebridge.disableSaveButton();
   const PLATFORM = 'HomebridgeTapoAlarm';
   let blocks = [];
   let config = {};
   let cachedDevices = [];
   let hiddenDevices = [];
+  let syncQueue = Promise.resolve();
+  let uiReady = false;
   const byId = (id) => document.getElementById(id);
   const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -61,6 +60,57 @@
       ? { uuid: item, name: 'Скрытое устройство', model: '', deviceId: '' }
       : item).filter((item) => item && typeof item.uuid === 'string');
   }
+  function readAddresses() {
+    return [...document.querySelectorAll('.address-row')].map((row) => ({
+      value: row.querySelector('.address-value').value.trim(),
+      type: row.querySelector('.address-type').value
+    })).filter((item) => item.value);
+  }
+  function readConfig() {
+    return {
+      ...config,
+      platform: PLATFORM,
+      name: byId('config-name').value.trim() || 'Tapo Alarm',
+      email: byId('email').value.trim(),
+      password: byId('password').value,
+      addresses: readAddresses(),
+      hiddenDevices: normalizeHidden(hiddenDevices)
+    };
+  }
+  function setSaveAvailability(enabled) {
+    if (enabled) {
+      if (typeof homebridge.enableSaveButton === 'function') homebridge.enableSaveButton();
+    } else if (typeof homebridge.disableSaveButton === 'function') {
+      homebridge.disableSaveButton();
+    }
+  }
+  function queueConfigUpdate() {
+    if (!uiReady) return;
+    setSaveAvailability(false);
+    byId('status').textContent = 'Обновление конфигурации…';
+    syncQueue = syncQueue.then(async () => {
+      const next = readConfig();
+      if (!next.email || !next.password) {
+        byId('status').textContent = 'Укажи почту и пароль Tapo, чтобы сохранить настройки.';
+        setSaveAvailability(false);
+        return;
+      }
+      const nextBlocks = [...blocks];
+      const index = nextBlocks.findIndex((item) => item.platform === PLATFORM);
+      if (index >= 0) nextBlocks[index] = next;
+      else nextBlocks.push(next);
+      await homebridge.updatePluginConfig(nextBlocks);
+      blocks = nextBlocks;
+      config = next;
+      byId('status').textContent = 'Изменения готовы. Нажми основную кнопку «Сохранить» Homebridge.';
+      setSaveAvailability(true);
+    }).catch((error) => {
+      byId('status').textContent = 'Не удалось подготовить конфигурацию к сохранению.';
+      setSaveAvailability(false);
+      homebridge.toast.error(error?.message || String(error));
+    });
+    return syncQueue;
+  }
   function renderAddresses(addresses) {
     const root = byId('addresses');
     root.innerHTML = '';
@@ -70,17 +120,8 @@
       row.innerHTML = '<div class="col-7"><input class="form-control address-value" type="text" placeholder="MAC или IP" value="' + escapeHtml(address.value) + '" aria-label="Адрес H100"></div>' +
         '<div class="col-3"><select class="form-select address-type" aria-label="Тип адреса"><option value="MAC" ' + (address.type === 'MAC' ? 'selected' : '') + '>MAC</option><option value="IP" ' + (address.type === 'IP' ? 'selected' : '') + '>IP</option></select></div>' +
         '<div class="col-2"><button class="btn btn-outline-danger w-100 remove-address" type="button" aria-label="Удалить адрес">×</button></div>';
-      row.querySelector('.remove-address').addEventListener('click', () => {
-        row.remove();
-      });
       root.appendChild(row);
     });
-  }
-  function readAddresses() {
-    return [...document.querySelectorAll('.address-row')].map((row) => ({
-      value: row.querySelector('.address-value').value.trim(),
-      type: row.querySelector('.address-type').value
-    })).filter((item) => item.value);
   }
   function renderDevices() {
     const map = new Map();
@@ -137,6 +178,7 @@
             deviceId: device.deviceId, deviceType: device.deviceType
           });
         }
+        void queueConfigUpdate();
       });
     });
   }
@@ -152,6 +194,7 @@
     }
   }
   try {
+    setSaveAvailability(false);
     blocks = await homebridge.getPluginConfig();
     const index = blocks.findIndex((item) => item.platform === PLATFORM);
     config = index >= 0 ? { ...blocks[index] } : { platform: PLATFORM, name: 'Tapo Alarm' };
@@ -161,53 +204,38 @@
     byId('password').value = config.password || '';
     renderAddresses(Array.isArray(config.addresses) ? config.addresses : []);
     await refreshDevices();
+
     byId('refresh-devices').addEventListener('click', refreshDevices);
     byId('add-address').addEventListener('click', () => {
       const addresses = readAddresses();
       addresses.push({ value: '', type: 'MAC' });
       renderAddresses(addresses);
+      void queueConfigUpdate();
     });
-    byId('save').addEventListener('click', async () => {
-      const name = byId('config-name').value.trim() || 'Tapo Alarm';
-      const email = byId('email').value.trim();
-      const password = byId('password').value;
-      const addresses = readAddresses();
-      if (!email || !password) {
-        homebridge.toast.error('Укажи почту и пароль аккаунта Tapo.');
-        return;
-      }
-      const next = {
-        ...config,
-        platform: PLATFORM,
-        name,
-        email,
-        password,
-        addresses,
-        hiddenDevices
-      };
-      const nextBlocks = [...blocks];
-      const currentIndex = nextBlocks.findIndex((item) => item.platform === PLATFORM);
-      if (currentIndex >= 0) nextBlocks[currentIndex] = next;
-      else nextBlocks.push(next);
-      byId('save').disabled = true;
-      byId('status').textContent = 'Сохранение…';
-      try {
-        await homebridge.updatePluginConfig(nextBlocks);
-        await homebridge.savePluginConfig();
-        config = next;
-        blocks = nextBlocks;
-        byId('status').textContent = 'Сохранено. Homebridge применит изменения после перезапуска.';
-        homebridge.toast.success('Настройки сохранены. Homebridge перезапустится.');
-      } catch (error) {
-        byId('status').textContent = 'Не удалось сохранить настройки.';
-        homebridge.toast.error(error.message || String(error));
-      } finally {
-        byId('save').disabled = false;
+    byId('addresses').addEventListener('input', () => void queueConfigUpdate());
+    byId('addresses').addEventListener('change', () => void queueConfigUpdate());
+    byId('addresses').addEventListener('click', (event) => {
+      if (event.target.closest('.remove-address')) {
+        event.target.closest('.address-row').remove();
+        void queueConfigUpdate();
       }
     });
+    ['config-name', 'email', 'password'].forEach((id) => {
+      byId(id).addEventListener('input', () => void queueConfigUpdate());
+      byId(id).addEventListener('change', () => void queueConfigUpdate());
+    });
+    uiReady = true;
+    if (config.email && config.password) {
+      byId('status').textContent = 'Настройки загружены. После изменений нажми основную кнопку «Сохранить» Homebridge.';
+      setSaveAvailability(true);
+    } else {
+      byId('status').textContent = 'Укажи почту и пароль Tapo.';
+    }
   } catch (error) {
     byId('device-list').innerHTML = '<div class="alert alert-danger">' + escapeHtml(error.message || error) + '</div>';
+    byId('status').textContent = 'Не удалось загрузить настройки плагина.';
     homebridge.toast.error(error.message || String(error));
+    setSaveAvailability(false);
   }
 })();
 </script>
