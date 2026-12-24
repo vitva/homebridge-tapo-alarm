@@ -23,6 +23,7 @@ import { ChildInfo } from './api/@types/ChildListInfo';
 import ButtonAccessory from './accessories/Button';
 import ContactAccessory from './accessories/Contact';
 import MotionSensorAccessory from './accessories/MotionSensor';
+import TemperatureHumidityAccessory from './accessories/TemperatureHumidity';
 import NetworkDeviceLocator from './network/network-device-locator';
 import { NetworkAddressConfig } from './@types/network-address-config';
 import { NetworkAddressValidator } from './network/network-address-validator';
@@ -616,6 +617,7 @@ export default class Platform implements DynamicPlatformPlugin {
     [ChildType.Button]: ButtonAccessory,
     [ChildType.Contact]: ContactAccessory,
     [ChildType.MotionSensor]: MotionSensorAccessory,
+    [ChildType.TemperatureHumidity]: TemperatureHumidityAccessory,
   };
 
   private registerChild(
