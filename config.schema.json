@@ -55,6 +55,12 @@
         },
         "description": "Optional fallback. H100 is discovered automatically on the local network; use a static IP or MAC address if automatic discovery is unavailable."
       },
+      "showChildDevices": {
+        "type": "boolean",
+        "title": "Показывать кнопки и датчики",
+        "default": true,
+        "description": "Отключите, чтобы оставить в HomeKit только сигнализацию H100."
+      },
       "hiddenDevices": {
         "type": "array",
         "title": "Скрытые устройства",
