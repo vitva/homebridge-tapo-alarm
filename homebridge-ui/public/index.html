@@ -49,6 +49,7 @@
   let cachedDevices = [];
   let hiddenDevices = [];
   let syncQueue = Promise.resolve();
+  let syncVersion = 0;
   let uiReady = false;
   const byId = (id) => document.getElementById(id);
   const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
@@ -86,13 +87,16 @@
   }
   function queueConfigUpdate() {
     if (!uiReady) return;
+    const version = ++syncVersion;
     setSaveAvailability(false);
     byId('status').textContent = 'Обновление конфигурации…';
     syncQueue = syncQueue.then(async () => {
       const next = readConfig();
       if (!next.email || !next.password) {
-        byId('status').textContent = 'Укажи почту и пароль Tapo, чтобы сохранить настройки.';
-        setSaveAvailability(false);
+        if (version === syncVersion) {
+          byId('status').textContent = 'Укажи почту и пароль Tapo, чтобы сохранить настройки.';
+          setSaveAvailability(false);
+        }
         return;
       }
       const nextBlocks = [...blocks];
@@ -102,12 +106,16 @@
       await homebridge.updatePluginConfig(nextBlocks);
       blocks = nextBlocks;
       config = next;
-      byId('status').textContent = 'Изменения готовы. Нажми основную кнопку «Сохранить» Homebridge.';
-      setSaveAvailability(true);
+      if (version === syncVersion) {
+        byId('status').textContent = 'Изменения готовы. Нажми основную кнопку «Сохранить» Homebridge.';
+        setSaveAvailability(true);
+      }
     }).catch((error) => {
-      byId('status').textContent = 'Не удалось подготовить конфигурацию к сохранению.';
-      setSaveAvailability(false);
-      homebridge.toast.error(error?.message || String(error));
+      if (version === syncVersion) {
+        byId('status').textContent = 'Не удалось подготовить конфигурацию к сохранению.';
+        setSaveAvailability(false);
+        homebridge.toast.error(error?.message || String(error));
+      }
     });
     return syncQueue;
   }
