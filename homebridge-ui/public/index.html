@@ -34,7 +34,7 @@
         <button id="add-address" class="btn btn-sm btn-outline-secondary" type="button">Добавить H100</button>
       </div>
       <div id="addresses"></div>
-      <div class="form-text">Укажи IP-адрес со статической привязкой или MAC-адрес каждого H100.</div>
+      <div class="form-text">H100 обнаруживается автоматически в локальной сети. IP или MAC можно добавить как резервный способ поиска.</div>
     </div>
   </div>
   <div class="d-flex align-items-center gap-3 mb-3">
@@ -63,7 +63,7 @@
   function renderAddresses(addresses) {
     const root = byId('addresses');
     root.innerHTML = '';
-    (addresses.length ? addresses : [{ value: '', type: 'MAC' }]).forEach((address) => {
+    addresses.forEach((address) => {
       const row = document.createElement('div');
       row.className = 'row g-2 align-items-center mb-2 address-row';
       row.innerHTML = '<div class="col-7"><input class="form-control address-value" type="text" placeholder="MAC или IP" value="' + escapeHtml(address.value) + '" aria-label="Адрес H100"></div>' +
@@ -71,7 +71,6 @@
         '<div class="col-2"><button class="btn btn-outline-danger w-100 remove-address" type="button" aria-label="Удалить адрес">×</button></div>';
       row.querySelector('.remove-address').addEventListener('click', () => {
         row.remove();
-        if (!root.querySelector('.address-row')) renderAddresses([]);
       });
       root.appendChild(row);
     });
@@ -172,8 +171,8 @@
       const email = byId('email').value.trim();
       const password = byId('password').value;
       const addresses = readAddresses();
-      if (!email || !password || !addresses.length) {
-        homebridge.toast.error('Укажи почту, пароль Tapo и хотя бы один адрес H100.');
+      if (!email || !password) {
+        homebridge.toast.error('Укажи почту и пароль аккаунта Tapo.');
         return;
       }
       const next = { ...config, platform: PLATFORM, name, email, password, addresses, hiddenDevices };

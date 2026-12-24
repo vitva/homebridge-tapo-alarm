@@ -27,6 +27,8 @@ import NetworkDeviceLocator from './network/network-device-locator';
 import { NetworkAddressConfig } from './@types/network-address-config';
 import { NetworkAddressValidator } from './network/network-address-validator';
 import { TapoDevice } from './tapo/tapo-device';
+import { discoverTapoDevices, isTapoH100 } from './network/tapo-discovery';
+import { NetworkDevice } from './@types/network-device';
 
 export default class Platform implements DynamicPlatformPlugin {
   private readonly TIMEOUT_TRIES = 20;
@@ -124,55 +126,109 @@ export default class Platform implements DynamicPlatformPlugin {
     let discoveryComplete = false;
 
     try {
-      const { email, password, addresses } = this.config ?? {};
-      if (
-        !email ||
-        !password ||
-        !addresses ||
-        !Array.isArray(addresses) ||
-        addresses.length <= 0
-      ) {
+      const { email, password } = this.config ?? {};
+      const configuredAddresses = Array.isArray(this.config?.addresses)
+        ? this.config.addresses
+        : [];
+
+      if (!email || !password) {
         this.log.warn(
-          'Tapo account credentials and at least one H100 address are required. Keeping cached accessories until configuration is complete.'
+          'Tapo account credentials are required. Keeping cached accessories until configuration is complete.'
         );
-        // An incomplete configuration is not evidence that cached devices
-        // were removed. Preserve them and wait for a valid configuration.
         discoveryComplete = true;
         return;
       }
 
-      // Reject malformed addresses before local-devices performs a network scan.
-      // This also prevents placeholder values in configuration checks from
-      // triggering ARP discovery during Homebridge startup.
-      const validAddresses = addresses.filter((address: NetworkAddressConfig) =>
-        NetworkAddressValidator.validate(address)
+      const validAddresses = configuredAddresses.filter(
+        (address: NetworkAddressConfig) => NetworkAddressValidator.validate(address)
       );
-      if (validAddresses.length !== addresses.length) {
+      if (validAddresses.length !== configuredAddresses.length) {
         this.log.warn(
           'Ignoring invalid H100 address entries. Check that each address is a valid IPv4 address or MAC address.'
         );
       }
-      if (validAddresses.length === 0) {
-        this.log.warn(
-          'No valid H100 addresses are configured. Keeping cached accessories until a valid address is provided.'
+
+      const hosts = validAddresses
+        .filter((address: NetworkAddressConfig) => address.type === 'IP')
+        .map((address: NetworkAddressConfig) => address.value);
+
+      this.log.info('Searching the local network for Tapo H100 hubs...');
+      const discoveredDevices = await discoverTapoDevices({
+        timeoutMs: 3000,
+        hosts
+      });
+      const discoveredHubs = discoveredDevices.filter(isTapoH100);
+
+      if (discoveredHubs.length > 0) {
+        this.log.info(
+          'Found Tapo H100 hub(s):',
+          discoveredHubs.map((hub) => `${hub.model || hub.type} at ${hub.ip}`).join(', ')
         );
-        discoveryComplete = true;
+      } else {
+        if (discoveredDevices.length > 0) {
+          this.log.info(
+            'Tapo UDP devices seen (not classified as H100):',
+            discoveredDevices
+              .map((device) => `${device.model || 'unknown model'} / ${device.type || 'unknown type'} at ${device.ip}`)
+              .join('; ')
+          );
+        }
+        this.log.debug(
+          'No H100 hub was returned by UDP discovery. Trying configured addresses as a fallback.'
+        );
+      }
+
+      const allDiscoveredHubsUsable = discoveredHubs.every((hub) => hub.ip && hub.mac);
+      const discoveredNetworks: NetworkDevice[] = discoveredHubs
+        .filter((hub) => hub.ip && hub.mac)
+        .map((hub) => ({
+          ip: hub.ip,
+          mac: hub.mac,
+          uuid: this.api.hap.uuid.generate(hub.mac)
+        }));
+
+      // Keep manually configured IP/MAC addresses as a fallback, but avoid
+      // loading the same hub twice when UDP discovery already found it.
+      const fallbackAddresses = validAddresses.filter((address: NetworkAddressConfig) =>
+        !discoveredHubs.some((hub) =>
+          (address.type === 'IP' && hub.ip === address.value) ||
+          (address.type === 'MAC' && hub.mac.toLowerCase() === address.value.toLowerCase())
+        )
+      );
+
+      const candidates: Array<NetworkAddressConfig | NetworkDevice> = [
+        ...discoveredNetworks,
+        ...fallbackAddresses
+      ];
+
+      if (candidates.length === 0) {
+        this.log.warn(
+          'No Tapo H100 hub found. Check that Homebridge and the hub are on the same local network; discovery will retry.'
+        );
         return;
       }
 
-      // Track the actual accessory UUIDs resolved from the configured addresses.
-      // IP addresses must not be converted directly to HomeKit UUIDs: discovery
-      // resolves both IP and MAC entries to the device MAC before UUID creation.
+      if (discoveredHubs.some((hub) => !hub.ip || !hub.mac)) {
+        this.log.warn(
+          'UDP discovery returned an H100 without a usable IP/MAC address; cached accessories will be preserved.'
+        );
+      }
+
+      // Track the actual accessory UUIDs resolved from discovered or configured hubs.
+      // IP addresses must not be converted directly to HomeKit UUIDs: the UDP
+      // discovery response provides the hub MAC before UUID creation.
       Object.keys(this.loadedParentUUIDs).forEach((uuid) => {
         delete this.loadedParentUUIDs[uuid];
       });
 
       const parentResults = await Promise.all(
-        validAddresses.map((address: NetworkAddressConfig) => this.loadDevice(address, email, password))
+        candidates.map((candidate) => this.loadDevice(candidate, email, password))
       );
       // Do not prune cached accessories when any configured address was invalid.
       const allParentsFound =
-        validAddresses.length === addresses.length && parentResults.every(Boolean);
+        validAddresses.length === configuredAddresses.length &&
+        allDiscoveredHubsUsable &&
+        parentResults.every(Boolean);
       let allChildListsRead = true;
 
       if (allParentsFound) {
@@ -228,20 +284,29 @@ export default class Platform implements DynamicPlatformPlugin {
       this.log.error('Failed to discover devices:', err.message);
     } finally {
       this.discoveryInFlight = false;
-      if (!this.shuttingDown && !discoveryComplete && !this.discoveryRetryTimer) {
+      if (!this.shuttingDown && !this.discoveryRetryTimer) {
+        // Re-read the H100 child list periodically so buttons paired after
+        // Homebridge startup are discovered without requiring a restart.
+        // Incomplete passes retry sooner; successful passes refresh every 5 min.
+        const nextDiscoveryDelay = discoveryComplete
+          ? 5 * 60 * 1000
+          : 30 * 1000;
         this.discoveryRetryTimer = setTimeout(() => {
           this.discoveryRetryTimer = undefined;
           void this.discoverDevices();
-        }, 30 * 1000);
+        }, nextDiscoveryDelay);
       }
     }
   }
 
-  private async loadDevice(address: NetworkAddressConfig, email: string, password: string) {
-    const networkDevice = await this.deviceLocator.find(address);
+  private async loadDevice(address: NetworkAddressConfig | NetworkDevice, email: string, password: string) {
+    const networkDevice = 'uuid' in address
+      ? address
+      : await this.deviceLocator.find(address);
+    const addressLabel = 'value' in address ? address.value : address.ip;
 
     if (!networkDevice) {
-      this.log.info('Device is not currently reachable; discovery will retry:', address.value);
+      this.log.info('Device is not currently reachable; discovery will retry:', addressLabel);
       return false;
     }
     const uuid = networkDevice.uuid;
@@ -372,7 +437,7 @@ export default class Platform implements DynamicPlatformPlugin {
       }
       return true;
     } catch (err: any) {
-      this.log.error('Failed to get info about:', address, '|', err.message);
+      this.log.error('Failed to get info about:', addressLabel, '|', err.message);
       this.deviceRetry[uuid] -= 1;
       return await this.loadDevice(address, email, password);
     }

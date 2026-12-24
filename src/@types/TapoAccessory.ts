@@ -41,16 +41,22 @@ abstract class TapoAccessory {
   }
 
   public static GetChildType(deviceInfo: ChildInfo): ChildType {
-    if (deviceInfo?.type?.includes('SENSOR')) {
-      if (deviceInfo?.category?.includes('button')) {
-        return ChildType.Button;
-      }
+    // H100 reports child devices with both a device type and a category.
+    // Button models may be reported as SMART.BUTTON rather than SENSOR, so
+    // use the category as the primary discriminator for buttons.
+    const category = String(deviceInfo?.category ?? '').toLowerCase();
+    const type = String(deviceInfo?.type ?? '').toUpperCase();
 
-      if (deviceInfo?.category?.includes('contact-sensor')) {
+    if (category.includes('button')) {
+      return ChildType.Button;
+    }
+
+    if (type.includes('SENSOR')) {
+      if (category.includes('contact-sensor')) {
         return ChildType.Contact;
       }
 
-      if (deviceInfo?.category?.includes('motion-sensor')) {
+      if (category.includes('motion-sensor')) {
         return ChildType.MotionSensor;
       }
     }

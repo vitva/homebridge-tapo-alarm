@@ -74,7 +74,7 @@ For other device type just open a issue.
 
 ### Config
 
-You can add multiple devices bulbs with a single platform.
+H100 hubs are discovered automatically on the local network. The IP/MAC address list is optional and can be used as a fallback when UDP discovery is unavailable.
 
 ```json
 {
@@ -83,13 +83,7 @@ You can add multiple devices bulbs with a single platform.
       "platform": "HomebridgeTapoAlarm",
       "name": "Tapo Alarm",
       "email": "tplink-account-email",
-      "password": "tplink-account-password",
-      "addresses": [
-        {
-          "value": "192.168.1.100",
-          "type": "IP"
-        }
-      ]
+      "password": "tplink-account-password"
     }
   ]
 }

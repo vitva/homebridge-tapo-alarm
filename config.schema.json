@@ -53,8 +53,7 @@
             "type"
           ]
         },
-        "minItems": 1,
-        "description": "At least one H100 address is required. Use a static IP address or the hub MAC address."
+        "description": "Optional fallback. H100 is discovered automatically on the local network; use a static IP or MAC address if automatic discovery is unavailable."
       },
       "hiddenDevices": {
         "type": "array",
@@ -89,8 +88,7 @@
       "platform",
       "name",
       "email",
-      "password",
-      "addresses"
+      "password"
     ]
   },
   "customUi": true
