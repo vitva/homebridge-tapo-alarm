@@ -276,11 +276,17 @@ export default class Platform implements DynamicPlatformPlugin {
       this.log.error('Failed to discover devices:', err.message);
     } finally {
       this.discoveryInFlight = false;
-      if (!this.shuttingDown && !discoveryComplete && !this.discoveryRetryTimer) {
+      if (!this.shuttingDown && !this.discoveryRetryTimer) {
+        // Re-read the H100 child list periodically so buttons paired after
+        // Homebridge startup are discovered without requiring a restart.
+        // Incomplete passes retry sooner; successful passes refresh every 5 min.
+        const nextDiscoveryDelay = discoveryComplete
+          ? 5 * 60 * 1000
+          : 30 * 1000;
         this.discoveryRetryTimer = setTimeout(() => {
           this.discoveryRetryTimer = undefined;
           void this.discoverDevices();
-        }, 30 * 1000);
+        }, nextDiscoveryDelay);
       }
     }
   }
