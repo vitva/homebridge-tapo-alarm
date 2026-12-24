@@ -170,6 +170,7 @@ export default class Platform implements DynamicPlatformPlugin {
         );
       }
 
+      const allDiscoveredHubsUsable = discoveredHubs.every((hub) => hub.ip && hub.mac);
       const discoveredNetworks: NetworkDevice[] = discoveredHubs
         .filter((hub) => hub.ip && hub.mac)
         .map((hub) => ({
@@ -205,9 +206,9 @@ export default class Platform implements DynamicPlatformPlugin {
         );
       }
 
-      // Track the actual accessory UUIDs resolved from the configured addresses.
-      // IP addresses must not be converted directly to HomeKit UUIDs: discovery
-      // resolves both IP and MAC entries to the device MAC before UUID creation.
+      // Track the actual accessory UUIDs resolved from discovered or configured hubs.
+      // IP addresses must not be converted directly to HomeKit UUIDs: the UDP
+      // discovery response provides the hub MAC before UUID creation.
       Object.keys(this.loadedParentUUIDs).forEach((uuid) => {
         delete this.loadedParentUUIDs[uuid];
       });
@@ -217,7 +218,9 @@ export default class Platform implements DynamicPlatformPlugin {
       );
       // Do not prune cached accessories when any configured address was invalid.
       const allParentsFound =
-        validAddresses.length === configuredAddresses.length && parentResults.every(Boolean);
+        validAddresses.length === configuredAddresses.length &&
+        allDiscoveredHubsUsable &&
+        parentResults.every(Boolean);
       let allChildListsRead = true;
 
       if (allParentsFound) {
