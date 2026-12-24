@@ -79,11 +79,12 @@
     };
   }
   function setSaveAvailability(enabled) {
-    if (enabled) {
-      if (typeof homebridge.enableSaveButton === 'function') homebridge.enableSaveButton();
-    } else if (typeof homebridge.disableSaveButton === 'function') {
-      homebridge.disableSaveButton();
-    }
+    // These two methods were introduced together. If the Homebridge UI is too
+    // old to provide both, leave its native Save button under UI control.
+    if (typeof homebridge.enableSaveButton !== 'function' ||
+        typeof homebridge.disableSaveButton !== 'function') return;
+    if (enabled) homebridge.enableSaveButton();
+    else homebridge.disableSaveButton();
   }
   function queueConfigUpdate() {
     if (!uiReady) return;
